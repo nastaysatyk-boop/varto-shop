@@ -25,5 +25,28 @@ $("#products").addEventListener("click",e=>{const b=e.target.closest("[data-add]
 $("#cartLines").addEventListener("click",e=>{const b=e.target.closest("[data-del]");if(b){cart=cart.filter(x=>x.id!==b.dataset.del);drawCart()}});
 $("#loadMore").addEventListener("click",()=>loadProducts());
 $("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;$("#shade").onclick=closeCart;$("#checkout").onclick=()=>{closeCart();$("#orderDialog").showModal()};$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
-$("#orderForm").addEventListener("submit",async e=>{e.preventDefault();if(!cart.length)return;const btn=e.submitter;btn.disabled=true;$("#status").textContent="Надсилаємо заявку…";const data=Object.fromEntries(new FormData(e.currentTarget));data.items=cart.map(({id,name,price,qty})=>({id,name,price,qty}));data.total=cart.reduce((n,p)=>n+p.price*p.qty,0);try{const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw Error(j.error||"Не вдалося надіслати");$("#status").textContent="Заявку надіслано. Ми зв’яжемося для підтвердження.";cart=[];drawCart();e.currentTarget.reset()}catch(err){$("#status").textContent=err.message+" — оформлення замовлень ще налаштовується."}finally{btn.disabled=false}});
+$("#orderForm").addEventListener("submit",async e=>{
+ e.preventDefault();if(!cart.length)return;
+ const form=e.currentTarget,btn=e.submitter;btn.disabled=true;$("#status").textContent="Перевіряємо ціни й наявність…";
+ const baseData=Object.fromEntries(new FormData(form));
+ const sendOrder=async()=>{
+  const data={...baseData,items:cart.map(({id,name,price,qty})=>({id,name,price,qty})),total:cart.reduce((n,p)=>n+p.price*p.qty,0)};
+  const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+  const j=await r.json();return {r,j};
+ };
+ try{
+  let {r,j}=await sendOrder();
+  if(r.status===409&&Array.isArray(j.priceChanges)&&j.priceChanges.length){
+   const details=j.priceChanges.map(x=>`${x.name}: ${x.oldPrice===null?"ціна невідома":x.oldPrice.toLocaleString("uk-UA")+" грн"} → ${x.newPrice.toLocaleString("uk-UA")} грн × ${x.qty}`).join("\n");
+   const accepted=window.confirm("Ціни змінилися:\n\n"+details+"\n\nНова сума кошика: "+cart.reduce((sum,p)=>{const change=j.priceChanges.find(x=>x.id===p.id);return sum+(change?change.newPrice:p.price)*p.qty},0).toLocaleString("uk-UA")+" грн.\n\nПідтвердити нові ціни та надіслати замовлення?");
+   if(!accepted){$("#status").textContent="Замовлення не надіслано. Можеш переглянути кошик.";return}
+   for(const change of j.priceChanges){const item=cart.find(p=>p.id===change.id);if(item){item.price=change.newPrice;item.name=change.name}}
+   drawCart();$("#status").textContent="Надсилаємо замовлення з підтвердженими цінами…";
+   ({r,j}=await sendOrder());
+  }
+  if(!r.ok)throw Error(j.error||"Не вдалося надіслати");
+  $("#status").textContent="Заявку надіслано. Ми зв’яжемося для підтвердження.";cart=[];drawCart();form.reset();
+ }catch(err){$("#status").textContent=err.message}
+ finally{btn.disabled=false}
+});
 drawCats();drawProducts();drawCart();loadProducts(true);
