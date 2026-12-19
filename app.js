@@ -45,7 +45,7 @@ $("#orderForm").addEventListener("submit",async e=>{
    drawCart();$("#status").textContent="Надсилаємо замовлення з підтвердженими цінами…";
    ({r,j}=await sendOrder());
   }
-  if(!r.ok)throw Error(j.error||"Не вдалося надіслати");
+  if(!r.ok){const diagnostic=[j.error||"Не вдалося надіслати",j.dropsHttpStatus?`HTTP: ${j.dropsHttpStatus}`:"",j.dropsApiStatus?`Статус API: ${j.dropsApiStatus}`:"",j.dropsReason?`Причина DROPS: ${j.dropsReason}`:""].filter(Boolean).join("\n");throw Error(diagnostic)}
   $("#status").textContent=j.isTest?"Тестове замовлення успішно створено в DROPS. Реальне відправлення не відбудеться.":"Замовлення передано в DROPS.";cart=[];drawCart();form.reset();
  }catch(err){$("#status").textContent=err.message}
  finally{btn.disabled=false}
