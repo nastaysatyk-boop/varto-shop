@@ -216,9 +216,16 @@ async function createOrder(request, env) {
       },
       body: JSON.stringify(dropsPayload)
     });
-    dropsResult = await dropsResponse.json().catch(() => ({}));
+    const dropsRawBody = await dropsResponse.text();
+    try { dropsResult = JSON.parse(dropsRawBody); } catch { dropsResult = { raw: dropsRawBody.slice(0, 500) }; }
     if (!dropsResponse.ok || dropsResult.status !== "success") {
-      return Response.json({ error: "DROPS не прийняв замовлення. Перевір API-ключ і дані доставки; замовлення не підтверджене." }, { status: 502 });
+      const apiMessage = String(dropsResult.message || dropsResult.error || dropsResult.errors?.[0]?.message || dropsResult.raw || "API не повернув пояснення").slice(0, 500);
+      return Response.json({
+        error: "DROPS не прийняв замовлення. Замовлення не підтверджене.",
+        dropsHttpStatus: dropsResponse.status,
+        dropsApiStatus: dropsResult.status || null,
+        dropsReason: apiMessage
+      }, { status: 502 });
     }
     if (dropsResult.is_test !== true) {
       const warning = [
