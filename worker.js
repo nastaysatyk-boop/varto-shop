@@ -145,14 +145,18 @@ async function findFeedProducts(ids) {
 async function createOrder(request, env) {
   if (request.method !== "POST") return Response.json({ error: "Метод не підтримується." }, { status: 405 });
   if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ error: "Прийом замовлень ще не підключено. Спробуй пізніше." }, { status: 503 });
+  if (!env.DROPS_API_TOKEN) return Response.json({ error: "Тестовий API DROPS ще не підключено." }, { status: 503 });
   let data;
   try { data = await request.json(); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
-  const name = String(data.name || "").trim().slice(0, 80);
+  const name = String(data.name || "").trim().replace(/\\s+/g, " ").slice(0, 100);
   const phone = String(data.phone || "").trim().slice(0, 40);
-  const delivery = String(data.delivery || "").trim().slice(0, 300);
+  const deliveryService = String(data.delivery_service || "").trim();
+  const city = String(data.city || "").trim().slice(0, 120);
+  const warehouse = String(data.warehouse || "").trim().slice(0, 180);
   const comment = String(data.comment || "").trim().slice(0, 500);
-  if (name.length < 2 || phone.length < 9 || delivery.length < 4) {
-    return Response.json({ error: "Заповни ім’я, телефон і дані доставки." }, { status: 400 });
+  const externalOrderId = String(data.external_order_id || "").trim().slice(0, 100);
+  if (name.split(" ").filter(Boolean).length < 2 || phone.length < 9 || !["np", "ukrposhta"].includes(deliveryService) || city.length < 2 || warehouse.length < 2 || !externalOrderId) {
+    return Response.json({ error: "Вкажи ім’я та прізвище, телефон, службу доставки, місто й відділення." }, { status: 400 });
   }
   if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 20) {
     return Response.json({ error: "У замовленні має бути від 1 до 20 позицій." }, { status: 400 });
@@ -191,36 +195,65 @@ async function createOrder(request, env) {
     return { id: current.id, title: current.name, price: current.price, qty: item.qty };
   });
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (код ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
+  const dropsPayload = {
+    customer_name: name,
+    customer_phone: phone,
+    delivery_service: deliveryService,
+    city,
+    warehouse,
+    payment_mode: "cod",
+    external_order_id: externalOrderId,
+    comment,
+    items: items.map(item => ({ sku: item.id, quantity: item.qty, price: item.price }))
+  };
+  let dropsResult;
+  try {
+    const dropsResponse = await fetch("https://drops.in.ua/api/v1/client/webhook/order", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + env.DROPS_API_TOKEN,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(dropsPayload)
+    });
+    dropsResult = await dropsResponse.json().catch(() => ({}));
+    if (!dropsResponse.ok || dropsResult.status !== "success") {
+      return Response.json({ error: "DROPS не прийняв замовлення. Перевір API-ключ і дані доставки; замовлення не підтверджене." }, { status: 502 });
+    }
+  } catch {
+    return Response.json({ error: "Не вдалося зв’язатися з API DROPS. Перевір стан замовлення в кабінеті перед повторною спробою." }, { status: 502 });
+  }
+  const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (артикул ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
+  const testLabel = dropsResult.is_test === true ? "ТЕСТОВЕ ЗАМОВЛЕННЯ" : dropsResult.is_test === false ? "ЗАМОВЛЕННЯ DROPS" : "ЗАМОВЛЕННЯ DROPS (режим уточнюється)";
   const message = [
-    "<b>Нове замовлення — ВАРТО</b>",
+    "<b>" + testLabel + " — ВАРТО</b>",
+    dropsResult.order_id ? "<b>Номер DROPS:</b> " + htmlEscape(dropsResult.order_id) : "",
     "",
     "<b>Покупець:</b> " + htmlEscape(name),
     "<b>Телефон:</b> " + htmlEscape(phone),
-    "<b>Доставка:</b> " + htmlEscape(delivery),
+    "<b>Доставка:</b> " + htmlEscape(city + ", " + warehouse),
     comment ? "<b>Коментар:</b> " + htmlEscape(comment) : "",
     "",
     "<b>Товари:</b>",
     ...lines,
     "",
-    "<b>Разом за кошиком:</b> " + total.toLocaleString("uk-UA") + " грн",
+    "<b>Разом:</b> " + total.toLocaleString("uk-UA") + " грн",
     "",
-    "<i>Ціну та наявність потрібно підтвердити перед оформленням.</i>"
+    "<i>Замовлення передано в DROPS через API.</i>"
   ].filter(Boolean).join("\n").slice(0, 3900);
   try {
-    const telegram = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
+    await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: "1438661675", text: message, parse_mode: "HTML", disable_web_page_preview: true })
     });
-    const result = await telegram.json();
-    if (!telegram.ok || !result.ok) {
-      return Response.json({ error: "Не вдалося надіслати замовлення. Спробуй ще раз." }, { status: 502 });
-    }
-    return Response.json({ status: "ok", message: "Замовлення надіслано." });
-  } catch {
-    return Response.json({ error: "Тимчасова помилка зв’язку. Спробуй ще раз." }, { status: 502 });
-  }
+  } catch {}
+  return Response.json({
+    status: "ok",
+    message: "Замовлення передано в DROPS.",
+    dropsOrderId: dropsResult.order_id ?? null,
+    isTest: dropsResult.is_test === true
+  });
 }
 
 export default {
