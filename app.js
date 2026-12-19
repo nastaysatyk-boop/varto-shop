@@ -20,13 +20,13 @@ async function loadProducts(reset=false){
  }catch(err){$("#products").innerHTML=`<div class="empty">${esc(err.message)}. Спробуй оновити сторінку.</div>`;hasMore=false}
  finally{loading=false;drawProducts()}
 }
-function drawCart(){try{localStorage.setItem("varto_cart_v1",JSON.stringify(cart))}catch{}$("#count").textContent=cart.reduce((n,p)=>n+p.qty,0);$("#cartLines").innerHTML=cart.length?cart.map(p=>`<div class="cartline"><span>${esc(p.name)}<br>${p.price.toLocaleString("uk-UA")} грн × ${p.qty}<br><button data-qty="-1" data-id="${esc(p.id)}" aria-label="Зменшити кількість">−</button> <b>${p.qty}</b> <button data-qty="1" data-id="${esc(p.id)}" aria-label="Збільшити кількість" ${p.qty>=p.stock?"disabled":""}>+</button></span><span>${(p.price*p.qty).toLocaleString("uk-UA")} грн<br><button data-del="${esc(p.id)}">Видалити</button></span></div>`).join(""):"<p>Кошик поки порожній.</p>";$("#total").textContent=cart.reduce((n,p)=>n+p.price*p.qty,0).toLocaleString("uk-UA")+" грн";$("#checkout").disabled=true}
+function drawCart(){try{localStorage.setItem("varto_cart_v1",JSON.stringify(cart))}catch{}$("#count").textContent=cart.reduce((n,p)=>n+p.qty,0);$("#cartLines").innerHTML=cart.length?cart.map(p=>`<div class="cartline"><span>${esc(p.name)}<br>${p.price.toLocaleString("uk-UA")} грн × ${p.qty}<br><button data-qty="-1" data-id="${esc(p.id)}" aria-label="Зменшити кількість">−</button> <b>${p.qty}</b> <button data-qty="1" data-id="${esc(p.id)}" aria-label="Збільшити кількість" ${p.qty>=p.stock?"disabled":""}>+</button></span><span>${(p.price*p.qty).toLocaleString("uk-UA")} грн<br><button data-del="${esc(p.id)}">Видалити</button></span></div>`).join(""):"<p>Кошик поки порожній.</p>";$("#total").textContent=cart.reduce((n,p)=>n+p.price*p.qty,0).toLocaleString("uk-UA")+" грн";$("#checkout").disabled=!cart.length;$("#checkout").textContent=cart.length?"Оформити замовлення":"Кошик порожній"}
 function openCart(){$("#cart").classList.add("open");$("#shade").hidden=false}function closeCart(){$("#cart").classList.remove("open");$("#shade").hidden=true}
 $("#categories").addEventListener("click",e=>{const b=e.target.closest("[data-cat]");if(b){chosen=b.dataset.cat;drawCats();loadProducts(true)}});
 $("#products").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;const p=products.find(x=>x.id===b.dataset.add);if(!p||p.stock<=0)return;const old=cart.find(x=>x.id===p.id);if(old){if(old.qty<p.stock)old.qty++}else cart.push({...p,qty:1});drawCart();openCart()});
 $("#cartLines").addEventListener("click",e=>{const del=e.target.closest("[data-del]");if(del){cart=cart.filter(x=>x.id!==del.dataset.del);drawCart();return}const qty=e.target.closest("[data-qty]");if(qty){const item=cart.find(x=>x.id===qty.dataset.id);if(!item)return;item.qty=Math.max(0,Math.min(item.stock,item.qty+Number(qty.dataset.qty)));if(item.qty===0)cart=cart.filter(x=>x.id!==item.id);drawCart()}});
 $("#loadMore").addEventListener("click",()=>loadProducts());
-$("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
+$("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;$("#checkout").onclick=()=>{if(!cart.length)return;closeCart();$("#status").textContent="";$("#orderDialog").showModal()};$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
 $("#orderForm").addEventListener("submit",async e=>{
  e.preventDefault();if(!cart.length)return;
  const form=e.currentTarget,btn=e.submitter;btn.disabled=true;$("#status").textContent="Перевіряємо ціни й наявність…";
@@ -48,7 +48,7 @@ $("#orderForm").addEventListener("submit",async e=>{
    ({r,j}=await sendOrder());
   }
   if(!r.ok){const diagnostic=[j.error||"Не вдалося надіслати",j.dropsHttpStatus?`HTTP: ${j.dropsHttpStatus}`:"",j.dropsApiStatus?`Статус API: ${j.dropsApiStatus}`:"",j.dropsReason?`Причина DROPS: ${j.dropsReason}`:""].filter(Boolean).join("\n");throw Error(diagnostic)}
-  $("#status").textContent=j.isTest?"Тестове замовлення успішно створено в DROPS. Реальне відправлення не відбудеться.":"Замовлення передано в DROPS.";cart=[];drawCart();form.reset();
+  if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="Замовлення № "+j.orderNumber+" отримано! Ми зв’яжемося з тобою для підтвердження. Постачальнику замовлення ще не відправлено.";cart=[];drawCart();form.reset();
  }catch(err){$("#status").textContent=err.message}
  finally{btn.disabled=false}
 });
