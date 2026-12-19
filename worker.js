@@ -53,7 +53,7 @@ export default {
         const tag = (name) => {
           const match = offer.match(new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">"));
           if (!match) return null;
-          return fixText(match[1].replace(/^<!\\[CDATA\\[/, "").replace(/\\]\\]$/, "").trim());
+          return fixText(match[1].replace(/^<!\[CDATA\[/, "").replace(/\]\]$/, "").trim());
         };
         const pictures = [...offer.matchAll(/<picture>([\\s\\S]*?)<\\/picture>/g)].map(m => m[1].trim());
         return Response.json({
