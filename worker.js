@@ -195,11 +195,68 @@ async function createOrder(request, env) {
     return { id: current.id, title: current.name, price: current.price, qty: item.qty };
   });
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  // Safety stop: the LP-CRM endpoint does not document a sandbox confirmation field.
-  // Never submit a potentially live order or label an unverified response as a test order.
-  return Response.json({
-    error: "Оформлення тимчасово призупинене: тестовий режим DROPS не підтверджений. Товари залишилися в кошику; замовлення не надсилалося."
-  }, { status: 503 });
+  // Use the documented DROPS REST order endpoint and exact JSON field names.
+  const dropsPayload = {
+    customer_name: name,
+    customer_phone: phone,
+    delivery_service: deliveryService === "np" ? "nova_poshta" : "ukrposhta",
+    city,
+    warehouse,
+    payment_method: "cod",
+    external_order_id: externalOrderId,
+    comment,
+    items: items.map(item => ({
+      id: item.id,
+      quantity: item.qty,
+      sell_price: item.price
+    }))
+  };
+  let dropsResult;
+  try {
+    const dropsResponse = await fetch("https://drops.in.ua/api/v1/orders", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + env.DROPS_API_TOKEN,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(dropsPayload)
+    });
+    const dropsRawBody = await dropsResponse.text();
+    try { dropsResult = JSON.parse(dropsRawBody); } catch { dropsResult = { raw: dropsRawBody.slice(0, 500) }; }
+    const apiStatus = String(dropsResult.status || dropsResult.result || "").toLowerCase();
+    const accepted = dropsResponse.ok && (
+      apiStatus === "success" || apiStatus === "ok" ||
+      dropsResult.success === true
+    );
+    if (!accepted) {
+      const apiMessage = String(dropsResult.message || dropsResult.error || dropsResult.errors?.[0]?.message || dropsResult.raw || "API не повернув пояснення").slice(0, 500);
+      return Response.json({
+        error: "DROPS не прийняв замовлення. Замовлення не підтверджене.",
+        dropsHttpStatus: dropsResponse.status,
+        dropsApiStatus: apiStatus || null,
+        dropsReason: apiMessage
+      }, { status: 502 });
+    }
+    if (dropsResult.is_test !== true) {
+      const warning = [
+        "<b>УВАГА: DROPS НЕ ПІДТВЕРДИВ ТЕСТОВИЙ РЕЖИМ</b>",
+        dropsResult.order_id ? "<b>Номер DROPS:</b> " + htmlEscape(dropsResult.order_id) : "",
+        "Не повторюй це замовлення. Перевір його статус у кабінеті DROPS."
+      ].filter(Boolean).join("\n");
+      await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: "1438661675", text: warning, parse_mode: "HTML", disable_web_page_preview: true })
+      }).catch(() => {});
+      return Response.json({
+        error: "DROPS не підтвердив тестовий режим. Не повторюй замовлення; перевір його статус у кабінеті.",
+        dropsOrderId: dropsResult.order_id ?? null,
+        isTest: false
+      }, { status: 502 });
+    }
+  } catch {
+    return Response.json({ error: "Не вдалося зв’язатися з API DROPS. Перевір стан замовлення в кабінеті перед повторною спробою." }, { status: 502 });
+  }
   const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (артикул ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
   const testLabel = "ТЕСТОВЕ ЗАМОВЛЕННЯ";
   const message = [
