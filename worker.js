@@ -42,6 +42,7 @@ function parseOffer(offer, categories) {
 async function getProducts(url) {
   const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
   const limit = Math.max(1, Math.min(48, Number(url.searchParams.get("limit")) || 24));
+  const filterCategory = url.searchParams.get("category") || "all";
   const response = await fetch(FEED_URL);
   if (!response.ok) return Response.json({ status: "error", message: "Постачальник тимчасово недоступний.", httpStatus: response.status }, { status: 502 });
   const reader = response.body?.getReader();
@@ -73,7 +74,7 @@ async function getProducts(url) {
         const offer = buffer.slice(0, end + 8);
         buffer = buffer.slice(end + 8);
         const parsed = parseOffer(offer, categories);
-        if (offerIndex >= offset && parsed) products.push(parsed);
+        if (offerIndex >= offset && parsed && (filterCategory === "all" || parsed.category === filterCategory)) products.push(parsed);
         offerIndex++;
         if (products.length >= limit) {
           await reader.cancel().catch(() => {});
