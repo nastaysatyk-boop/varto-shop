@@ -29,8 +29,8 @@ $("#orderForm").addEventListener("submit",async e=>{
  e.preventDefault();if(!cart.length)return;
  const form=e.currentTarget,btn=e.submitter;btn.disabled=true;$("#status").textContent="Перевіряємо ціни й наявність…";
  const baseData=Object.fromEntries(new FormData(form));
- const sendOrder=async()=>{
-  const data={...baseData,items:cart.map(({id,name,price,qty})=>({id,name,price,qty})),total:cart.reduce((n,p)=>n+p.price*p.qty,0)};
+ const externalOrderId="VARTO-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));\n const sendOrder=async()=>{
+  const data={...baseData,external_order_id:externalOrderId,items:cart.map(({id,name,price,qty})=>({id,name,price,qty})),total:cart.reduce((n,p)=>n+p.price*p.qty,0)};
   const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
   const j=await r.json();return {r,j};
  };
@@ -45,7 +45,7 @@ $("#orderForm").addEventListener("submit",async e=>{
    ({r,j}=await sendOrder());
   }
   if(!r.ok)throw Error(j.error||"Не вдалося надіслати");
-  $("#status").textContent="Заявку надіслано. Ми зв’яжемося для підтвердження.";cart=[];drawCart();form.reset();
+  $("#status").textContent=j.isTest?"Тестове замовлення успішно створено в DROPS. Реальне відправлення не відбудеться.":"Замовлення передано в DROPS.";cart=[];drawCart();form.reset();
  }catch(err){$("#status").textContent=err.message}
  finally{btn.disabled=false}
 });
