@@ -18,13 +18,13 @@ async function loadProducts(reset=false){
  }catch(err){$("#products").innerHTML=`<div class="empty">${esc(err.message)}. Спробуй оновити сторінку.</div>`;hasMore=false}
  finally{loading=false;drawProducts()}
 }
-function drawCart(){$("#count").textContent=cart.reduce((n,p)=>n+p.qty,0);$("#cartLines").innerHTML=cart.length?cart.map(p=>`<div class="cartline"><span>${esc(p.name)}<br>${p.price.toLocaleString("uk-UA")} грн × ${p.qty}</span><span>${(p.price*p.qty).toLocaleString("uk-UA")} грн<br><button data-del="${esc(p.id)}">Видалити</button></span></div>`).join(""):"<p>Кошик поки порожній.</p>";$("#total").textContent=cart.reduce((n,p)=>n+p.price*p.qty,0).toLocaleString("uk-UA")+" грн";$("#checkout").disabled=!cart.length}
+function drawCart(){$("#count").textContent=cart.reduce((n,p)=>n+p.qty,0);$("#cartLines").innerHTML=cart.length?cart.map(p=>`<div class="cartline"><span>${esc(p.name)}<br>${p.price.toLocaleString("uk-UA")} грн × ${p.qty}</span><span>${(p.price*p.qty).toLocaleString("uk-UA")} грн<br><button data-del="${esc(p.id)}">Видалити</button></span></div>`).join(""):"<p>Кошик поки порожній.</p>";$("#total").textContent=cart.reduce((n,p)=>n+p.price*p.qty,0).toLocaleString("uk-UA")+" грн";$("#checkout").disabled=true}
 function openCart(){$("#cart").classList.add("open");$("#shade").hidden=false}function closeCart(){$("#cart").classList.remove("open");$("#shade").hidden=true}
 $("#categories").addEventListener("click",e=>{const b=e.target.closest("[data-cat]");if(b){chosen=b.dataset.cat;drawCats();loadProducts(true)}});
 $("#products").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;const p=products.find(x=>x.id===b.dataset.add);if(!p||p.stock<=0)return;const old=cart.find(x=>x.id===p.id);if(old){if(old.qty<p.stock)old.qty++}else cart.push({...p,qty:1});drawCart();openCart()});
 $("#cartLines").addEventListener("click",e=>{const b=e.target.closest("[data-del]");if(b){cart=cart.filter(x=>x.id!==b.dataset.del);drawCart()}});
 $("#loadMore").addEventListener("click",()=>loadProducts());
-$("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;$("#shade").onclick=closeCart;$("#checkout").onclick=()=>{closeCart();$("#orderDialog").showModal()};$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
+$("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
 $("#orderForm").addEventListener("submit",async e=>{
  e.preventDefault();if(!cart.length)return;
  const form=e.currentTarget,btn=e.submitter;btn.disabled=true;$("#status").textContent="Перевіряємо ціни й наявність…";
