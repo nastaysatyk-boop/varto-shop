@@ -143,6 +143,9 @@ async function findFeedProducts(ids) {
 }
 
 async function createOrder(request, env) {
+  // Safety lock: the currently documented REST endpoint may create a live supplier order.
+  // Keep checkout disabled until a supplier-confirmed sandbox endpoint/mode is available.
+  return Response.json({ error: "Оформлення тимчасово вимкнене: тестовий режим DROPS для цього endpoint ще не підтверджений. Реальне замовлення не відправлялося." }, { status: 503 });
   if (request.method !== "POST") return Response.json({ error: "Метод не підтримується." }, { status: 405 });
   if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ error: "Прийом замовлень ще не підключено. Спробуй пізніше." }, { status: 503 });
   if (!env.DROPS_API_TOKEN) return Response.json({ error: "Тестовий API DROPS ще не підключено." }, { status: 503 });
