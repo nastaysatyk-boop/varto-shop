@@ -50,9 +50,8 @@ async function getProducts(url) {
   const decoder = new TextDecoder("utf-8");
   let buffer = "", categories = {}, inOffers = false, offerIndex = 0, bytesScanned = 0;
   const products = [];
-  const maxBytes = 30 * 1024 * 1024;
   try {
-    while (bytesScanned < maxBytes) {
+    while (true) {
       const part = await reader.read();
       if (part.done) break;
       bytesScanned += part.value.byteLength;
