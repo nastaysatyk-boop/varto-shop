@@ -220,6 +220,24 @@ async function createOrder(request, env) {
     if (!dropsResponse.ok || dropsResult.status !== "success") {
       return Response.json({ error: "DROPS не прийняв замовлення. Перевір API-ключ і дані доставки; замовлення не підтверджене." }, { status: 502 });
     }
+    if (dropsResult.is_test !== true) {
+      const warning = [
+        "<b>УВАГА: DROPS НЕ ПІДТВЕРДИВ ТЕСТОВИЙ РЕЖИМ</b>",
+        dropsResult.order_id ? "<b>Номер DROPS:</b> " + htmlEscape(dropsResult.order_id) : "",
+        "API повернув успішну відповідь, але is_test не дорівнює true.",
+        "Не повторюй це замовлення. Перевір його статус у кабінеті DROPS."
+      ].filter(Boolean).join("\n");
+      await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: "1438661675", text: warning, parse_mode: "HTML", disable_web_page_preview: true })
+      }).catch(() => {});
+      return Response.json({
+        error: "DROPS не підтвердив тестовий режим. Не повторюй замовлення; перевір його статус у кабінеті DROPS.",
+        dropsOrderId: dropsResult.order_id ?? null,
+        isTest: false
+      }, { status: 502 });
+    }
   } catch {
     return Response.json({ error: "Не вдалося зв’язатися з API DROPS. Перевір стан замовлення в кабінеті перед повторною спробою." }, { status: 502 });
   }
