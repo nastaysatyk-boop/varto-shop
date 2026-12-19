@@ -66,7 +66,10 @@ async function getProducts(url) {
       }
       while (true) {
         const start = buffer.search(/<offer\b/i);
-        if (start === -1) { buffer = ""; break; }
+        if (start === -1) {
+          buffer = buffer.slice(-16);
+          break;
+        }
         if (start > 0) buffer = buffer.slice(start);
         const end = buffer.indexOf("</offer>");
         if (end === -1) break;
