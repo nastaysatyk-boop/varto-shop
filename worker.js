@@ -95,6 +95,53 @@ async function getProducts(url) {
 function htmlEscape(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
+
+async function findFeedProducts(ids) {
+  const wanted = new Set(ids);
+  const found = new Map();
+  const response = await fetch(FEED_URL);
+  if (!response.ok || !response.body) throw new Error("Прайс постачальника тимчасово недоступний.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "", categories = {}, inOffers = false;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      buffer += decoder.decode(part.value, { stream: true });
+      if (!inOffers) {
+        const firstOffer = buffer.search(/<offer\\b/i);
+        if (firstOffer === -1) continue;
+        const prefix = buffer.slice(0, firstOffer);
+        for (const m of prefix.matchAll(/<category\\b[^>]*\\bid=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/category>/gi)) categories[m[1]] = xmlText(m[2]);
+        buffer = buffer.slice(firstOffer);
+        inOffers = true;
+      }
+      while (true) {
+        const start = buffer.search(/<offer\\b/i);
+        if (start === -1) { buffer = buffer.slice(-16); break; }
+        if (start > 0) buffer = buffer.slice(start);
+        const end = buffer.indexOf("</offer>");
+        if (end === -1) break;
+        const offer = buffer.slice(0, end + 8);
+        buffer = buffer.slice(end + 8);
+        const id = (offer.match(/<offer\\b[^>]*\\bid=["']([^"']+)["']/i) || [])[1] || "";
+        if (wanted.has(id) && !found.has(id)) {
+          const product = parseOffer(offer, categories);
+          if (product) found.set(id, product);
+          if (found.size === wanted.size) {
+            await reader.cancel().catch(() => {});
+            return found;
+          }
+        }
+      }
+    }
+    return found;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 async function createOrder(request, env) {
   if (request.method !== "POST") return Response.json({ error: "Метод не підтримується." }, { status: 405 });
   if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ error: "Прийом замовлень ще не підключено. Спробуй пізніше." }, { status: 503 });
@@ -110,16 +157,27 @@ async function createOrder(request, env) {
   if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 20) {
     return Response.json({ error: "У замовленні має бути від 1 до 20 позицій." }, { status: 400 });
   }
-  const items = [];
+  const requested = [];
   for (const item of data.items) {
     const id = String(item.id || "").trim().slice(0, 80);
-    const title = String(item.name || "").trim().slice(0, 160);
-    const price = Number(item.price);
     const qty = Math.floor(Number(item.qty));
-    if (!id || !title || !Number.isFinite(price) || price <= 0 || price > 10000000 || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+    if (!id || !Number.isInteger(qty) || qty < 1 || qty > 99) {
       return Response.json({ error: "Одна з позицій замовлення має некоректні дані." }, { status: 400 });
     }
-    items.push({ id, title, price, qty });
+    requested.push({ id, qty });
+  }
+  let currentProducts;
+  try {
+    currentProducts = await findFeedProducts(requested.map(item => item.id));
+  } catch {
+    return Response.json({ error: "Не вдалося перевірити актуальні ціни та наявність. Спробуй пізніше." }, { status: 502 });
+  }
+  const items = [];
+  for (const item of requested) {
+    const current = currentProducts.get(item.id);
+    if (!current) return Response.json({ error: "Один із товарів більше не доступний. Онови каталог і спробуй ще раз." }, { status: 409 });
+    if (current.stock < item.qty) return Response.json({ error: "Недостатня кількість товару «" + current.name.slice(0, 100) + "». Онови каталог і спробуй ще раз." }, { status: 409 });
+    items.push({ id: current.id, title: current.name, price: current.price, qty: item.qty });
   }
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (код ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
