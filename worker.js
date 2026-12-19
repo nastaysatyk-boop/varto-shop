@@ -18,6 +18,7 @@ export default {
         if (!reader) return Response.json({ status: "error", stage: "stream" }, { status: 502 });
 
         const decoder = new TextDecoder("utf-8");
+        const feedContentType = response.headers.get("content-type");
         let xml = "";
         let bytes = 0;
         let offer = "";
@@ -70,16 +71,25 @@ export default {
           }
           return result;
         };
-        const tag = (name) => {
+        const rawTag = (name) => {
           const match = offer.match(new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">"));
-          if (!match) return null;
-          return fixText(match[1].replace(/^<!\[CDATA\[/, "").replace(/\]\]$/, "").trim());
+          return match ? match[1].replace(/^<!\\[CDATA\\[/, "").replace(/\\]\\]$/, "").trim() : null;
         };
+        const tag = (name) => {
+          const value = rawTag(name);
+          return value === null ? null : fixText(value);
+        };
+        const codePoints = (value) => value === null ? null :
+          [...value].slice(0, 45).map(ch => "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"));
         const pictures = [...offer.matchAll(/<picture>([\s\S]*?)<\/picture>/g)].map(m => m[1].trim());
         return Response.json({
           status: offer ? "ok" : "not_found",
           bytesScanned: bytes,
+          feedContentType,
+          xmlDeclaration: (xml.match(/<\\?xml[^>]*\\?>/) || [])[0] || null,
           product: offer ? {
+            rawNameCodePoints: codePoints(rawTag("name_ua")),
+            repairedNameCodePoints: codePoints(tag("name_ua")),
             id: (offer.match(/<offer\s+id="([^"]+)"/) || [])[1] || null,
             name: tag("name"),
             nameUa: tag("name_ua"),
