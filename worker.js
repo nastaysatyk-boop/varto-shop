@@ -10,7 +10,7 @@ function xmlText(value) {
     .trim();
 }
 function xmlTag(xml, name) {
-  const match = xml.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">"));
+  const match = xml.match(new RegExp("<" + name + "(?:\s[^>]*)?>([\s\\S]*?)</" + name + ">"));
   return match ? xmlText(match[1]) : "";
 }
 function shopCategory(categoryName, productName) {
@@ -148,7 +148,7 @@ async function createOrder(request, env) {
   if (!env.DROPS_API_TOKEN) return Response.json({ error: "Тестовий API DROPS ще не підключено." }, { status: 503 });
   let data;
   try { data = await request.json(); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
-  const name = String(data.name || "").trim().replace(/\\s+/g, " ").slice(0, 100);
+  const name = String(data.name || "").trim().replace(/\s+/g, " ").slice(0, 100);
   const phone = String(data.phone || "").trim().slice(0, 40);
   const deliveryService = String(data.delivery_service || "").trim();
   const city = String(data.city || "").trim().slice(0, 120);
@@ -285,7 +285,7 @@ export default {
         }
         await reader.cancel().catch(() => {});
         const rawTag = name => {
-          const match = offer.match(new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">"));
+          const match = offer.match(new RegExp("<" + name + ">([\s\\S]*?)</" + name + ">"));
           return match ? xmlText(match[1]) : null;
         };
         const codePoints = value => value === null ? null : [...value].slice(0, 45).map(ch => "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"));
