@@ -7,31 +7,32 @@ export default {
     if (url.pathname === "/api/feed-check") {
       try {
         const response = await fetch(FEED_URL);
-
         if (!response.ok) {
-          return new Response("Помилка отримання прайсу: " + response.status);
+          return new Response("Помилка отримання прайсу: " + response.status, { status: 502 });
         }
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let sample = "";
-
-        while (sample.length < 5000) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          sample += decoder.decode(value, { stream: true });
+        const xml = await response.text();
+        const firstOfferStart = xml.indexOf("<offer");
+        let firstOffer = "";
+        if (firstOfferStart !== -1) {
+          const firstOfferEnd = xml.indexOf("</offer>", firstOfferStart);
+          firstOffer = firstOfferEnd === -1
+            ? xml.slice(firstOfferStart, firstOfferStart + 5000)
+            : xml.slice(firstOfferStart, firstOfferEnd + 8);
         }
 
-        await reader.cancel();
+        const result = {
+          status: "ok",
+          contentType: response.headers.get("content-type"),
+          xmlCharacters: xml.length,
+          categoryCount: (xml.match(/<category\\b/g) || []).length,
+          offerCount: (xml.match(/<offer\\b/g) || []).length,
+          firstOffer
+        };
 
-        return new Response(
-          JSON.stringify({
-            status: "ok",
-            contentType: response.headers.get("content-type"),
-            sample: sample.slice(0, 5000)
-          }),
-          { headers: { "Content-Type": "application/json; charset=utf-8" } }
-        );
+        return new Response(JSON.stringify(result), {
+          headers: { "Content-Type": "application/json; charset=utf-8" }
+        });
       } catch (error) {
         return new Response("Помилка: " + error.message, { status: 500 });
       }
