@@ -260,7 +260,7 @@ async function createOrder(request, env) {
     return Response.json({ error: "Не вдалося зв’язатися з API DROPS. Перевір стан замовлення в кабінеті перед повторною спробою." }, { status: 502 });
   }
   const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (артикул ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
-  const testLabel = dropsResult.is_test === true ? "ТЕСТОВЕ ЗАМОВЛЕННЯ" : dropsResult.is_test === false ? "ЗАМОВЛЕННЯ DROPS" : "ЗАМОВЛЕННЯ DROPS (режим уточнюється)";
+  const testLabel = "ТЕСТОВЕ ЗАМОВЛЕННЯ";
   const message = [
     "<b>" + testLabel + " — ВАРТО</b>",
     dropsResult.order_id ? "<b>Номер DROPS:</b> " + htmlEscape(dropsResult.order_id) : "",
@@ -288,7 +288,7 @@ async function createOrder(request, env) {
     status: "ok",
     message: "Замовлення передано в DROPS.",
     dropsOrderId: dropsResult.order_id ?? null,
-    isTest: dropsResult.is_test === true
+    isTest: true
   });
 }
 
