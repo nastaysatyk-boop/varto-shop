@@ -195,70 +195,11 @@ async function createOrder(request, env) {
     return { id: current.id, title: current.name, price: current.price, qty: item.qty };
   });
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  // DROPS LP-CRM-compatible endpoint. The user's API key is configured in sandbox mode.
-  // Send both the legacy single-product fields and the documented products array for multi-item carts.
-  const lpProducts = items.map(item => ({
-    product_id: item.id,
-    price: item.price,
-    count: item.qty
-  }));
-  const dropsPayload = new URLSearchParams();
-  dropsPayload.set("key", env.DROPS_API_TOKEN);
-  dropsPayload.set("name", name);
-  dropsPayload.set("phone", phone);
-  dropsPayload.set("delivery", deliveryService === "np" ? "1" : "2");
-  dropsPayload.set("city", city);
-  dropsPayload.set("warehouse", warehouse);
-  dropsPayload.set("product_id", String(items[0].id));
-  dropsPayload.set("price", String(items[0].price));
-  dropsPayload.set("count", String(items[0].qty));
-  dropsPayload.set("products", JSON.stringify(lpProducts));
-  dropsPayload.set("payment", "1");
-  dropsPayload.set("comment", comment);
-  dropsPayload.set("external_order_id", externalOrderId);
-  let dropsResult;
-  try {
-    const dropsResponse = await fetch("https://drops.in.ua/api/v1/client/lpcrm/addNewOrder.html", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-      body: dropsPayload.toString()
-    });
-    const dropsRawBody = await dropsResponse.text();
-    try { dropsResult = JSON.parse(dropsRawBody); } catch { dropsResult = { raw: dropsRawBody.slice(0, 500) }; }
-    const apiStatus = String(dropsResult.status || dropsResult.result || "").toLowerCase();
-    const accepted = dropsResponse.ok && (
-      apiStatus === "success" || apiStatus === "ok" ||
-      dropsResult.success === true
-    );
-    if (!accepted) {
-      const apiMessage = String(dropsResult.message || dropsResult.error || dropsResult.errors?.[0]?.message || dropsResult.raw || "API не повернув пояснення").slice(0, 500);
-      return Response.json({
-        error: "DROPS не прийняв замовлення. Замовлення не підтверджене.",
-        dropsHttpStatus: dropsResponse.status,
-        dropsApiStatus: apiStatus || null,
-        dropsReason: apiMessage
-      }, { status: 502 });
-    }
-    if (dropsResult.is_test === false) {
-      const warning = [
-        "<b>УВАГА: DROPS ПОВЕРНУВ НЕ ТЕСТОВИЙ СТАТУС</b>",
-        dropsResult.order_id ? "<b>Номер DROPS:</b> " + htmlEscape(dropsResult.order_id) : "",
-        "Не повторюй це замовлення. Перевір його статус у кабінеті DROPS."
-      ].filter(Boolean).join("\n");
-      await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: "1438661675", text: warning, parse_mode: "HTML", disable_web_page_preview: true })
-      }).catch(() => {});
-      return Response.json({
-        error: "DROPS повернув нетестовий статус. Не повторюй замовлення; перевір його в кабінеті.",
-        dropsOrderId: dropsResult.order_id ?? null,
-        isTest: false
-      }, { status: 502 });
-    }
-  } catch {
-    return Response.json({ error: "Не вдалося зв’язатися з API DROPS. Перевір стан замовлення в кабінеті перед повторною спробою." }, { status: 502 });
-  }
+  // Safety stop: the LP-CRM endpoint does not document a sandbox confirmation field.
+  // Never submit a potentially live order or label an unverified response as a test order.
+  return Response.json({
+    error: "Оформлення тимчасово призупинене: тестовий режим DROPS не підтверджений. Товари залишилися в кошику; замовлення не надсилалося."
+  }, { status: 503 });
   const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (артикул ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
   const testLabel = "ТЕСТОВЕ ЗАМОВЛЕННЯ";
   const message = [
