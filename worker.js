@@ -235,6 +235,30 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
     if (url.pathname === "/api/config-check") return Response.json({ status: "ok", telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), dropsConfigured: Boolean(env.DROPS_API_TOKEN) });
+    if (url.pathname === "/api/ready-check") {
+      const checks = { orderMode: "manual_telegram", supplierApiCallsEnabled: false, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN) };
+      let telegramReady = false;
+      if (env.TELEGRAM_BOT_TOKEN) {
+        try {
+          const tg = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe");
+          const body = await tg.json();
+          telegramReady = tg.ok && body.ok === true;
+        } catch {}
+      }
+      let feedReady = false;
+      let feedStatus = null;
+      try {
+        const feed = await fetch(FEED_URL);
+        feedStatus = feed.status;
+        feedReady = feed.ok && Boolean(feed.body);
+        await feed.body?.cancel().catch(() => {});
+      } catch {}
+      checks.telegramReady = telegramReady;
+      checks.feedReady = feedReady;
+      checks.feedHttpStatus = feedStatus;
+      checks.readyToReceiveManualOrders = telegramReady && feedReady;
+      return Response.json(checks, { headers: { "cache-control": "no-store" } });
+    }
     if (url.pathname === "/api/products") return getProducts(url);
     if (url.pathname === "/api/order") return createOrder(request, env);
     if (url.pathname === "/api/feed-sample") {
