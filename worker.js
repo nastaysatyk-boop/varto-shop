@@ -10,7 +10,7 @@ function xmlText(value) {
     .trim();
 }
 function xmlTag(xml, name) {
-  const match = xml.match(new RegExp("<" + name + "(?:\s[^>]*)?>([\s\\S]*?)</" + name + ">"));
+  const match = xml.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">"));
   return match ? xmlText(match[1]) : "";
 }
 function shopCategory(categoryName, productName) {
