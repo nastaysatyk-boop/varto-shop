@@ -91,11 +91,75 @@ async function getProducts(url) {
     return Response.json({ status: "error", message: String(error?.message || error), bytesScanned }, { status: 500 });
   }
 }
+
+function htmlEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+async function createOrder(request, env) {
+  if (request.method !== "POST") return Response.json({ error: "Метод не підтримується." }, { status: 405 });
+  if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ error: "Прийом замовлень ще не підключено. Спробуй пізніше." }, { status: 503 });
+  let data;
+  try { data = await request.json(); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
+  const name = String(data.name || "").trim().slice(0, 80);
+  const phone = String(data.phone || "").trim().slice(0, 40);
+  const delivery = String(data.delivery || "").trim().slice(0, 300);
+  const comment = String(data.comment || "").trim().slice(0, 500);
+  if (name.length < 2 || phone.length < 9 || delivery.length < 4) {
+    return Response.json({ error: "Заповни ім’я, телефон і дані доставки." }, { status: 400 });
+  }
+  if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 20) {
+    return Response.json({ error: "У замовленні має бути від 1 до 20 позицій." }, { status: 400 });
+  }
+  const items = [];
+  for (const item of data.items) {
+    const id = String(item.id || "").trim().slice(0, 80);
+    const title = String(item.name || "").trim().slice(0, 160);
+    const price = Number(item.price);
+    const qty = Math.floor(Number(item.qty));
+    if (!id || !title || !Number.isFinite(price) || price <= 0 || price > 10000000 || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+      return Response.json({ error: "Одна з позицій замовлення має некоректні дані." }, { status: 400 });
+    }
+    items.push({ id, title, price, qty });
+  }
+  const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (код ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
+  const message = [
+    "<b>Нове замовлення — ВАРТО</b>",
+    "",
+    "<b>Покупець:</b> " + htmlEscape(name),
+    "<b>Телефон:</b> " + htmlEscape(phone),
+    "<b>Доставка:</b> " + htmlEscape(delivery),
+    comment ? "<b>Коментар:</b> " + htmlEscape(comment) : "",
+    "",
+    "<b>Товари:</b>",
+    ...lines,
+    "",
+    "<b>Разом за кошиком:</b> " + total.toLocaleString("uk-UA") + " грн",
+    "",
+    "<i>Ціну та наявність потрібно підтвердити перед оформленням.</i>"
+  ].filter(Boolean).join("\n").slice(0, 3900);
+  try {
+    const telegram = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: "1438661675", text: message, parse_mode: "HTML", disable_web_page_preview: true })
+    });
+    const result = await telegram.json();
+    if (!telegram.ok || !result.ok) {
+      return Response.json({ error: "Не вдалося надіслати замовлення. Спробуй ще раз." }, { status: 502 });
+    }
+    return Response.json({ status: "ok", message: "Замовлення надіслано." });
+  } catch {
+    return Response.json({ error: "Тимчасова помилка зв’язку. Спробуй ще раз." }, { status: 502 });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
     if (url.pathname === "/api/products") return getProducts(url);
+    if (url.pathname === "/api/order") return createOrder(request, env);
     if (url.pathname === "/api/feed-sample") {
       try {
         const response = await fetch(FEED_URL);
