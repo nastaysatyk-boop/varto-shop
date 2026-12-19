@@ -4,46 +4,43 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/api/health") {
+      return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
+    }
+
     if (url.pathname === "/api/feed-check") {
       try {
         const response = await fetch(FEED_URL);
         if (!response.ok) {
-          return Response.json({ status: "error", message: "DROPS відповів: " + response.status }, { status: 502 });
+          return Response.json(
+            { status: "error", stage: "supplier", httpStatus: response.status },
+            { status: 502 }
+          );
         }
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let xml = "";
-        let offerEnd = -1;
-        const limit = 8 * 1024 * 1024;
-
-        while (xml.length < limit && offerEnd === -1) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          xml += decoder.decode(value, { stream: true });
-          const start = xml.indexOf("<offer");
-          if (start !== -1) {
-            const end = xml.indexOf("</offer>", start);
-            if (end !== -1) offerEnd = end + 8;
-          }
+        const reader = response.body?.getReader();
+        if (!reader) {
+          return Response.json({ status: "error", stage: "stream", message: "DROPS не повернув потік даних." }, { status: 502 });
         }
 
+        // Read only the first available chunk. Do not wait for the first product:
+        // the supplier places a very large category list before its offers.
+        const first = await reader.read();
         await reader.cancel().catch(() => {});
-        const offerStart = xml.indexOf("<offer");
-        const firstOffer = offerStart !== -1 && offerEnd !== -1
-          ? xml.slice(offerStart, offerEnd)
-          : "";
+        const sample = first.value ? new TextDecoder().decode(first.value).slice(0, 4000) : "";
 
         return Response.json({
           status: "ok",
           contentType: response.headers.get("content-type"),
-          bytesRead: xml.length,
-          foundOffer: Boolean(firstOffer),
-          firstOffer: firstOffer.slice(0, 6000),
-          note: firstOffer ? "Знайдено перший товар у прайсі." : "Не знайдено повний блок offer у перших 8 МБ XML."
+          firstChunkBytes: first.value?.byteLength || 0,
+          streamFinished: Boolean(first.done),
+          sample
         });
       } catch (error) {
-        return Response.json({ status: "error", message: String(error?.message || error) }, { status: 500 });
+        return Response.json(
+          { status: "error", stage: "fetch", message: String(error?.message || error) },
+          { status: 500 }
+        );
       }
     }
 
