@@ -172,13 +172,24 @@ async function createOrder(request, env) {
   } catch {
     return Response.json({ error: "Не вдалося перевірити актуальні ціни та наявність. Спробуй пізніше." }, { status: 502 });
   }
-  const items = [];
+  const priceChanges = [];
   for (const item of requested) {
     const current = currentProducts.get(item.id);
     if (!current) return Response.json({ error: "Один із товарів більше не доступний. Онови каталог і спробуй ще раз." }, { status: 409 });
-    if (current.stock < item.qty) return Response.json({ error: "Недостатня кількість товару «" + current.name.slice(0, 100) + "». Онови каталог і спробуй ще раз." }, { status: 409 });
-    items.push({ id: current.id, title: current.name, price: current.price, qty: item.qty });
+    if (current.stock < item.qty) return Response.json({ error: "Недостатня кількість товару «" + current.name.slice(0, 100) + "». Зміни кількість у кошику й спробуй ще раз." }, { status: 409 });
+    const submitted = data.items.find(x => String(x.id) === item.id);
+    const oldPrice = Number(submitted?.price);
+    if (!Number.isFinite(oldPrice) || oldPrice !== current.price) {
+      priceChanges.push({ id: current.id, name: current.name, oldPrice: Number.isFinite(oldPrice) ? oldPrice : null, newPrice: current.price, qty: item.qty });
+    }
   }
+  if (priceChanges.length) {
+    return Response.json({ error: "Ціни деяких товарів змінилися. Підтверди нову вартість.", priceChanges }, { status: 409 });
+  }
+  const items = requested.map(item => {
+    const current = currentProducts.get(item.id);
+    return { id: current.id, title: current.name, price: current.price, qty: item.qty };
+  });
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (код ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
   const message = [
