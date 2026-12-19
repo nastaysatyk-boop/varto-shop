@@ -55,12 +55,12 @@ export default {
           if (!match) return null;
           return fixText(match[1].replace(/^<!\[CDATA\[/, "").replace(/\]\]$/, "").trim());
         };
-        const pictures = [...offer.matchAll(/<picture>([\\s\\S]*?)<\\/picture>/g)].map(m => m[1].trim());
+        const pictures = [...offer.matchAll(/<picture>([\s\S]*?)<\/picture>/g)].map(m => m[1].trim());
         return Response.json({
           status: offer ? "ok" : "not_found",
           bytesScanned: bytes,
           product: offer ? {
-            id: (offer.match(/<offer\\s+id="([^"]+)"/) || [])[1] || null,
+            id: (offer.match(/<offer\s+id="([^"]+)"/) || [])[1] || null,
             name: tag("name"),
             nameUa: tag("name_ua"),
             price: tag("price"),
