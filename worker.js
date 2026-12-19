@@ -143,12 +143,8 @@ async function findFeedProducts(ids) {
 }
 
 async function createOrder(request, env) {
-  // Safety lock: the currently documented REST endpoint may create a live supplier order.
-  // Keep checkout disabled until a supplier-confirmed sandbox endpoint/mode is available.
-  return Response.json({ error: "Оформлення тимчасово вимкнене: тестовий режим DROPS для цього endpoint ще не підтверджений. Реальне замовлення не відправлялося." }, { status: 503 });
   if (request.method !== "POST") return Response.json({ error: "Метод не підтримується." }, { status: 405 });
   if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ error: "Прийом замовлень ще не підключено. Спробуй пізніше." }, { status: 503 });
-  if (!env.DROPS_API_TOKEN) return Response.json({ error: "Тестовий API DROPS ще не підключено." }, { status: 503 });
   let data;
   try { data = await request.json(); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
   const name = String(data.name || "").trim().replace(/\s+/g, " ").slice(0, 100);
@@ -198,77 +194,17 @@ async function createOrder(request, env) {
     return { id: current.id, title: current.name, price: current.price, qty: item.qty };
   });
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  // Use the documented DROPS REST order endpoint and exact JSON field names.
-  const dropsPayload = {
-    customer_name: name,
-    customer_phone: phone,
-    delivery_service: deliveryService === "np" ? "nova_poshta" : "ukrposhta",
-    city,
-    warehouse,
-    payment_method: "cod",
-    external_order_id: externalOrderId,
-    comment,
-    items: items.map(item => ({
-      id: item.id,
-      quantity: item.qty,
-      sell_price: item.price
-    }))
-  };
-  let dropsResult;
-  try {
-    const dropsResponse = await fetch("https://drops.in.ua/api/v1/orders", {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + env.DROPS_API_TOKEN,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(dropsPayload)
-    });
-    const dropsRawBody = await dropsResponse.text();
-    try { dropsResult = JSON.parse(dropsRawBody); } catch { dropsResult = { raw: dropsRawBody.slice(0, 500) }; }
-    const apiStatus = String(dropsResult.status || dropsResult.result || "").toLowerCase();
-    const accepted = dropsResponse.ok && (
-      apiStatus === "success" || apiStatus === "ok" ||
-      dropsResult.success === true
-    );
-    if (!accepted) {
-      const apiMessage = String(dropsResult.message || dropsResult.error || dropsResult.errors?.[0]?.message || dropsResult.raw || "API не повернув пояснення").slice(0, 500);
-      return Response.json({
-        error: "DROPS не прийняв замовлення. Замовлення не підтверджене.",
-        dropsHttpStatus: dropsResponse.status,
-        dropsApiStatus: apiStatus || null,
-        dropsReason: apiMessage
-      }, { status: 502 });
-    }
-    if (dropsResult.is_test !== true) {
-      const warning = [
-        "<b>УВАГА: DROPS НЕ ПІДТВЕРДИВ ТЕСТОВИЙ РЕЖИМ</b>",
-        dropsResult.order_id ? "<b>Номер DROPS:</b> " + htmlEscape(dropsResult.order_id) : "",
-        "Не повторюй це замовлення. Перевір його статус у кабінеті DROPS."
-      ].filter(Boolean).join("\n");
-      await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: "1438661675", text: warning, parse_mode: "HTML", disable_web_page_preview: true })
-      }).catch(() => {});
-      return Response.json({
-        error: "DROPS не підтвердив тестовий режим. Не повторюй замовлення; перевір його статус у кабінеті.",
-        dropsOrderId: dropsResult.order_id ?? null,
-        isTest: false
-      }, { status: 502 });
-    }
-  } catch {
-    return Response.json({ error: "Не вдалося зв’язатися з API DROPS. Перевір стан замовлення в кабінеті перед повторною спробою." }, { status: 502 });
-  }
-  const lines = items.map((item, i) => `${i + 1}. ${htmlEscape(item.title)} (артикул ${htmlEscape(item.id)}) — ${item.price.toLocaleString("uk-UA")} грн × ${item.qty} = ${(item.price * item.qty).toLocaleString("uk-UA")} грн`);
-  const testLabel = "ТЕСТОВЕ ЗАМОВЛЕННЯ";
+  // Manual fulfillment mode: never sends an order to the supplier API.
+  // The order is validated against the live feed and delivered to the shop owner Telegram.
+  const lines = items.map((item, i) => String(i + 1) + ". " + htmlEscape(item.title) + " (код " + htmlEscape(item.id) + ") — " + item.price.toLocaleString("uk-UA") + " грн × " + item.qty + " = " + (item.price * item.qty).toLocaleString("uk-UA") + " грн");
   const message = [
-    "<b>" + testLabel + " — ВАРТО</b>",
-    dropsResult.order_id ? "<b>Номер DROPS:</b> " + htmlEscape(dropsResult.order_id) : "",
+    "<b>НОВЕ ЗАМОВЛЕННЯ — ВАРТО</b>",
+    "<b>Статус:</b> очікує ручного підтвердження та оформлення в DROPS",
+    "<b>Номер:</b> " + htmlEscape(externalOrderId),
     "",
     "<b>Покупець:</b> " + htmlEscape(name),
     "<b>Телефон:</b> " + htmlEscape(phone),
-    "<b>Доставка:</b> " + htmlEscape(city + ", " + warehouse),
+    "<b>Доставка:</b> " + htmlEscape((deliveryService === "np" ? "Нова пошта" : "Укрпошта") + ", " + city + ", " + warehouse),
     comment ? "<b>Коментар:</b> " + htmlEscape(comment) : "",
     "",
     "<b>Товари:</b>",
@@ -276,21 +212,22 @@ async function createOrder(request, env) {
     "",
     "<b>Разом:</b> " + total.toLocaleString("uk-UA") + " грн",
     "",
-    "<i>Замовлення передано в DROPS через API.</i>"
+    "<i>Постачальнику автоматично НЕ відправлено. Перевір і створи замовлення вручну в кабінеті DROPS.</i>"
   ].filter(Boolean).join("\n").slice(0, 3900);
   try {
-    await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
+    const telegramResponse = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: "1438661675", text: message, parse_mode: "HTML", disable_web_page_preview: true })
     });
-  } catch {}
-  return Response.json({
-    status: "ok",
-    message: "Замовлення передано в DROPS.",
-    dropsOrderId: dropsResult.order_id ?? null,
-    isTest: true
-  });
+    const telegramResult = await telegramResponse.json();
+    if (!telegramResponse.ok || telegramResult.ok !== true) {
+      return Response.json({ error: "Не вдалося надіслати замовлення в Telegram. Спробуй ще раз або зв’яжися з магазином." }, { status: 502 });
+    }
+  } catch {
+    return Response.json({ error: "Telegram тимчасово недоступний. Замовлення не прийняте — спробуй ще раз." }, { status: 502 });
+  }
+  return Response.json({ status: "ok", manual: true, orderNumber: externalOrderId, message: "Замовлення отримано магазином. Ми зв’яжемося для підтвердження." });
 }
 
 export default {
