@@ -90,9 +90,11 @@ async function importCatalogBatch(request, env, url) {
     const saved = await env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first();
     offset = Math.max(0, Math.min(1000000, Number(saved?.value) || 0));
   }
-  const batchSize = 1000;
+  const batchSize = 200;
+  let stage = "fetch_feed";
   const response = await fetch(FEED_URL);
   if (!response.ok || !response.body) return Response.json({ status: "error", message: "Фід постачальника недоступний.", httpStatus: response.status }, { status: 502 });
+  stage = "read_feed";
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8");
   let buffer = "", categories = {}, inOffers = false, offerIndex = 0, bytesScanned = 0, done = false;
@@ -132,19 +134,21 @@ async function importCatalogBatch(request, env, url) {
       if (offerIndex >= offset + batchSize) break;
     }
     await reader.cancel().catch(() => {});
+    stage = "write_products";
     if (products.length) {
       const statements = products.map(p => env.DB.prepare(
         "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=CURRENT_TIMESTAMP"
       ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor));
       for (let i=0; i<statements.length; i+=100) await env.DB.batch(statements.slice(i,i+100));
     }
+    stage = "save_cursor";
     const nextOffset = offset + (offerIndex - offset);
     await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(String(nextOffset)).run();
     await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(done ? "complete" : "in_progress").run();
     return Response.json({ status:"ok", imported:products.length, scannedOffers:offerIndex-offset, nextOffset, complete:done, bytesScanned });
   } catch (error) {
     await reader.cancel().catch(() => {});
-    return Response.json({ status:"error", message:String(error?.message || error), bytesScanned }, { status:500 });
+    return Response.json({ status:"error", stage, message:String(error?.message || error), errorName:String(error?.name || "Error"), details:String(error?.stack || "").slice(0,1200), bytesScanned, offset, offersScanned:offerIndex-offset, productsParsed:products.length }, { status:500 });
   }
 }
 
