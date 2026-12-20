@@ -13,16 +13,39 @@ function xmlTag(xml, name) {
   const match = xml.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">"));
   return match ? xmlText(match[1]) : "";
 }
-function shopCategory(categoryName, productName) {
-  const s = (categoryName + " " + productName).toLocaleLowerCase("uk");
-  if (/одяг|взут|одежд|обув|сумк/.test(s)) return "clothes";
-  if (/дит|детск|іграш|игруш|школ/.test(s)) return "kids";
-  if (/авто|автомоб|парктрон/.test(s)) return "auto";
-  if (/крас|космет|догляд|уход|парф|манікюр|волос/.test(s)) return "beauty";
-  if (/технік|електрон|гаджет|телефон|комп'ют|компьют|заряд|навуш/.test(s)) return "tech";
-  if (/тварин|животн|питом|зоотовар|корм/.test(s)) return "pets";
-  if (/інструмент|инструмент|будів|строител|ремонт/.test(s)) return "tools";
-  if (/дім|дом|кух|посуд|інтер|интер|мебл|побут/.test(s)) return "home";
+function readCategories(prefix) {
+  const categories = {};
+  const parents = {};
+  for (const match of prefix.matchAll(/<category\b([^>]*)>([\s\S]*?)<\/category>/gi)) {
+    const attrs = match[1] || "";
+    const id = (attrs.match(/\bid=["']([^"']+)["']/i) || [])[1];
+    const parent = (attrs.match(/\bparentId=["']([^"']+)["']/i) || attrs.match(/\bparent_id=["']([^"']+)["']/i) || [])[1];
+    if (id) {
+      categories[id] = xmlText(match[2]);
+      if (parent) parents[id] = parent;
+    }
+  }
+  for (const id of Object.keys(categories)) {
+    const path = [categories[id]];
+    let parent = parents[id], depth = 0;
+    while (parent && categories[parent] && depth++ < 8) {
+      path.unshift(categories[parent]);
+      parent = parents[parent];
+    }
+    categories[id] = path.join(" / ");
+  }
+  return categories;
+}
+function shopCategory(categoryPath, productName) {
+  const s = (categoryPath + " " + productName).toLocaleLowerCase("uk");
+  if (/дит|детск|іграш|игруш|школ|немовля|малыш|дошкіл/.test(s)) return "kids";
+  if (/одяг|взут|одежд|обув|сумк|рюкзак|білизн|бель[её]|куртк|пальт|сукн|плать|футболк|штани|брюк|джинс/.test(s)) return "clothes";
+  if (/тварин|животн|питом|зоотовар|корм|кішк|кошк|собак|песик/.test(s)) return "pets";
+  if (/авто|автомоб|парктрон|автотовар|автозапчаст|машин|велосипед|мотоцикл/.test(s)) return "auto";
+  if (/крас|космет|догляд|уход|парф|манікюр|маникюр|волос|шампун|макіяж|макияж/.test(s)) return "beauty";
+  if (/технік|електрон|гаджет|телефон|комп'ют|компьют|заряд|навуш|планшет|телевіз|телевиз|смарт|батаре|кабель/.test(s)) return "tech";
+  if (/інструмент|инструмент|будів|строител|ремонт|свердл|дрель|шуруп|кріплен|крепеж/.test(s)) return "tools";
+  if (/дім|дом|кух|посуд|інтер|интер|мебл|побут|прибиран|уборк|текстил|постіл|постел|світиль|освещ/.test(s)) return "home";
   return "daily";
 }
 function parseOffer(offer, categories) {
@@ -32,12 +55,13 @@ function parseOffer(offer, categories) {
   const stockText = xmlTag(offer, "stock_quantity") || "0";
   const stock = Math.max(0, Number(stockText.replace(/[^0-9.-]/g, "")) || 0);
   const categoryId = xmlTag(offer, "categoryId");
-  const categoryName = categories[categoryId] || "";
+  const categoryPath = categories[categoryId] || "";
+  const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "";
   const picture = [...offer.matchAll(/<picture>([\s\S]*?)<\/picture>/gi)].map(m => xmlText(m[1]))[0] || "";
   const description = xmlTag(offer, "description_ua") || xmlTag(offer, "description");
   const cleanDescription = description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 220);
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
-  return { id, name, price, stock, category: shopCategory(categoryName, name), categoryName, image: picture, description: cleanDescription, vendor: xmlTag(offer, "vendor") };
+  return { id, name, price, stock, category: shopCategory(categoryPath, name), categoryName, categoryPath, image: picture, description: cleanDescription, vendor: xmlTag(offer, "vendor") };
 }
 async function getProducts(url) {
   const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
@@ -60,7 +84,7 @@ async function getProducts(url) {
         const firstOffer = buffer.search(/<offer\b/i);
         if (firstOffer === -1) continue;
         const prefix = buffer.slice(0, firstOffer);
-        for (const m of prefix.matchAll(/<category\b[^>]*\bid=["']([^"']+)["'][^>]*>([\s\S]*?)<\/category>/gi)) categories[m[1]] = xmlText(m[2]);
+        categories = readCategories(prefix);
         buffer = buffer.slice(firstOffer);
         inOffers = true;
       }
@@ -113,7 +137,7 @@ async function findFeedProducts(ids) {
         const firstOffer = buffer.search(/<offer\b/i);
         if (firstOffer === -1) continue;
         const prefix = buffer.slice(0, firstOffer);
-        for (const m of prefix.matchAll(/<category\b[^>]*\bid=["']([^"']+)["'][^>]*>([\s\S]*?)<\/category>/gi)) categories[m[1]] = xmlText(m[2]);
+        categories = readCategories(prefix);
         buffer = buffer.slice(firstOffer);
         inOffers = true;
       }
