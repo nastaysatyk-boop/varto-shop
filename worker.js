@@ -63,56 +63,84 @@ function parseOffer(offer, categories) {
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
   return { id, name, price, stock, category: shopCategory(categoryPath, name), categoryName, categoryPath, image: picture, description: cleanDescription, vendor: xmlTag(offer, "vendor") };
 }
-async function getProducts(url) {
+async function getProducts(url, env) {
+  if (!env.DB) return Response.json({ status: "error", message: "База каталогу не підключена." }, { status: 503 });
   const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
   const limit = Math.max(1, Math.min(48, Number(url.searchParams.get("limit")) || 24));
-  const filterCategory = url.searchParams.get("category") || "all";
+  const category = url.searchParams.get("category") || "all";
+  try {
+    const query = category === "all"
+      ? env.DB.prepare("SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE stock > 0 ORDER BY name LIMIT ? OFFSET ?").bind(limit, offset)
+      : env.DB.prepare("SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE stock > 0 AND category = ? ORDER BY name LIMIT ? OFFSET ?").bind(category, limit, offset);
+    const result = await query.all();
+    const products = result.results || [];
+    return Response.json({ status: "ok", products, offset, nextOffset: offset + products.length, hasMore: products.length === limit, source: "d1" }, { headers: { "cache-control": "public, max-age=60" } });
+  } catch (error) {
+    return Response.json({ status: "error", message: "Помилка читання каталогу: " + String(error?.message || error) }, { status: 500 });
+  }
+}
+
+async function importCatalogBatch(request, env, url) {
+  if (!env.DB) return Response.json({ status: "error", message: "База даних не підключена." }, { status: 503 });
+  if (!env.CATALOG_IMPORT_KEY || request.headers.get("x-catalog-import-key") !== env.CATALOG_IMPORT_KEY) {
+    return Response.json({ status: "error", message: "Доступ до імпорту заборонено." }, { status: 403 });
+  }
+  const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
+  const batchSize = 1000;
   const response = await fetch(FEED_URL);
-  if (!response.ok) return Response.json({ status: "error", message: "Постачальник тимчасово недоступний.", httpStatus: response.status }, { status: 502 });
-  const reader = response.body?.getReader();
-  if (!reader) return Response.json({ status: "error", message: "Не вдалося прочитати XML-потік." }, { status: 502 });
+  if (!response.ok || !response.body) return Response.json({ status: "error", message: "Фід постачальника недоступний.", httpStatus: response.status }, { status: 502 });
+  const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8");
-  let buffer = "", categories = {}, inOffers = false, offerIndex = 0, bytesScanned = 0;
+  let buffer = "", categories = {}, inOffers = false, offerIndex = 0, bytesScanned = 0, done = false;
   const products = [];
   try {
     while (true) {
       const part = await reader.read();
-      if (part.done) break;
+      if (part.done) { done = true; break; }
       bytesScanned += part.value.byteLength;
       buffer += decoder.decode(part.value, { stream: true });
       if (!inOffers) {
-        const firstOffer = buffer.search(/<offer\b/i);
+        const firstOffer = buffer.search(/<offer\\b/i);
         if (firstOffer === -1) continue;
-        const prefix = buffer.slice(0, firstOffer);
-        categories = readCategories(prefix);
+        categories = readCategories(buffer.slice(0, firstOffer));
         buffer = buffer.slice(firstOffer);
         inOffers = true;
       }
       while (true) {
-        const start = buffer.search(/<offer\b/i);
-        if (start === -1) {
-          buffer = buffer.slice(-16);
+        const first = buffer.search(/<offer\\b/i);
+        if (first === -1) { buffer = buffer.slice(-16); break; }
+        if (first > 0) buffer = buffer.slice(first);
+        const close = buffer.indexOf("</offer>");
+        if (close === -1) break;
+        const offer = buffer.slice(0, close + 8);
+        buffer = buffer.slice(close + 8);
+        if (offerIndex >= offset && offerIndex < offset + batchSize) {
+          const p = parseOffer(offer, categories);
+          if (p && p.stock > 0) products.push(p);
+        }
+        offerIndex++;
+        if (offerIndex >= offset + batchSize) {
+          await reader.cancel().catch(() => {});
+          done = false;
           break;
         }
-        if (start > 0) buffer = buffer.slice(start);
-        const end = buffer.indexOf("</offer>");
-        if (end === -1) break;
-        const offer = buffer.slice(0, end + 8);
-        buffer = buffer.slice(end + 8);
-        const parsed = parseOffer(offer, categories);
-        if (offerIndex >= offset && parsed && parsed.stock > 0 && (filterCategory === "all" || parsed.category === filterCategory)) products.push(parsed);
-        offerIndex++;
-        if (products.length >= limit) {
-          await reader.cancel().catch(() => {});
-          return Response.json({ status: "ok", products, offset, nextOffset: offerIndex, hasMore: true, scannedOffers: offerIndex, bytesScanned });
-        }
       }
+      if (offerIndex >= offset + batchSize) break;
     }
     await reader.cancel().catch(() => {});
-    return Response.json({ status: "ok", products, offset, nextOffset: offerIndex, hasMore: false, scannedOffers: offerIndex, bytesScanned });
+    if (products.length) {
+      const statements = products.map(p => env.DB.prepare(
+        "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=CURRENT_TIMESTAMP"
+      ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor));
+      for (let i=0; i<statements.length; i+=100) await env.DB.batch(statements.slice(i,i+100));
+    }
+    const nextOffset = offset + (offerIndex - offset);
+    await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(String(nextOffset)).run();
+    await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(done ? "complete" : "in_progress").run();
+    return Response.json({ status:"ok", imported:products.length, scannedOffers:offerIndex-offset, nextOffset, complete:done, bytesScanned });
   } catch (error) {
     await reader.cancel().catch(() => {});
-    return Response.json({ status: "error", message: String(error?.message || error), bytesScanned }, { status: 500 });
+    return Response.json({ status:"error", message:String(error?.message || error), bytesScanned }, { status:500 });
   }
 }
 
@@ -286,7 +314,7 @@ export default {
       checks.readyToReceiveManualOrders = telegramReady && feedReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
-    if (url.pathname === "/api/products") return getProducts(url);
+    if (url.pathname === "/api/products") return getProducts(url, env);\n    if (url.pathname === "/api/catalog-import") return importCatalogBatch(request, env, url);
     if (url.pathname === "/api/order") return createOrder(request, env);
     if (url.pathname === "/api/feed-sample") {
       try {
