@@ -100,14 +100,14 @@ async function importCatalogBatch(request, env, url) {
       bytesScanned += part.value.byteLength;
       buffer += decoder.decode(part.value, { stream: true });
       if (!inOffers) {
-        const firstOffer = buffer.search(/<offer\\b/i);
+        const firstOffer = buffer.search(/<offer\b/i);
         if (firstOffer === -1) continue;
         categories = readCategories(buffer.slice(0, firstOffer));
         buffer = buffer.slice(firstOffer);
         inOffers = true;
       }
       while (true) {
-        const first = buffer.search(/<offer\\b/i);
+        const first = buffer.search(/<offer\b/i);
         if (first === -1) { buffer = buffer.slice(-16); break; }
         if (first > 0) buffer = buffer.slice(first);
         const close = buffer.indexOf("</offer>");
