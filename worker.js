@@ -92,10 +92,17 @@ async function importCatalogBatch(request, env, url) {
   }
   const batchSize = 200;
   let stage = "fetch_feed";
-  const response = await fetch(FEED_URL);
-  if (!response.ok || !response.body) return Response.json({ status: "error", message: "Фід постачальника недоступний.", httpStatus: response.status }, { status: 502 });
+  let response;
+  try {
+    response = await fetch(FEED_URL);
+  } catch (error) {
+    return Response.json({ status:"error", stage:"fetch_feed", message:String(error?.message || error), errorName:String(error?.name || "Error") }, { status:502 });
+  }
+  if (!response.ok || !response.body) return Response.json({ status: "error", stage:"fetch_feed", message: "Фід постачальника недоступний.", httpStatus: response.status }, { status: 502 });
   stage = "read_feed";
-  const reader = response.body.getReader();
+  let reader;
+  try { reader = response.body.getReader(); }
+  catch (error) { return Response.json({ status:"error", stage:"open_stream", message:String(error?.message || error), errorName:String(error?.name || "Error") }, { status:502 }); }
   const decoder = new TextDecoder("utf-8");
   let buffer = "", categories = {}, inOffers = false, offerIndex = 0, bytesScanned = 0, done = false;
   const products = [];
