@@ -76,7 +76,7 @@ async function getProducts(url) {
         const offer = buffer.slice(0, end + 8);
         buffer = buffer.slice(end + 8);
         const parsed = parseOffer(offer, categories);
-        if (offerIndex >= offset && parsed && (filterCategory === "all" || parsed.category === filterCategory)) products.push(parsed);
+        if (offerIndex >= offset && parsed && parsed.stock > 0 && (filterCategory === "all" || parsed.category === filterCategory)) products.push(parsed);
         offerIndex++;
         if (products.length >= limit) {
           await reader.cancel().catch(() => {});
