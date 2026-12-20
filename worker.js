@@ -306,6 +306,42 @@ export default {
         return Response.json({ status: "error", stage: "fetch", message: String(error?.message || error) }, { status: 500 });
       }
     }
+    if (url.pathname === "/api/feed-product") {
+      const wantedId = url.searchParams.get("id") || "";
+      if (!wantedId) return Response.json({ status: "error", message: "Вкажи код товару в параметрі id." }, { status: 400 });
+      try {
+        const response = await fetch(FEED_URL);
+        if (!response.ok || !response.body) return Response.json({ status: "error", stage: "supplier", httpStatus: response.status }, { status: 502 });
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "", found = null, bytesScanned = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          bytesScanned += part.value.byteLength;
+          buffer += decoder.decode(part.value, { stream: true });
+          while (true) {
+            const start = buffer.search(/<offer\b/i);
+            if (start === -1) { buffer = buffer.slice(-16); break; }
+            if (start > 0) buffer = buffer.slice(start);
+            const end = buffer.indexOf("</offer>");
+            if (end === -1) break;
+            const offer = buffer.slice(0, end + 8);
+            buffer = buffer.slice(end + 8);
+            const id = (offer.match(/<offer\b[^>]*\bid=["']([^"']+)["']/i) || [])[1] || "";
+            if (id !== wantedId) continue;
+            const tag = name => xmlTag(offer, name) || null;
+            found = { id, name: tag("name_ua") || tag("name"), price: tag("price"), currency: tag("currencyId"), stock: tag("stock_quantity"), vendor: tag("vendor") };
+            break;
+          }
+          if (found) break;
+        }
+        await reader.cancel().catch(() => {});
+        return Response.json({ status: found ? "ok" : "not_found", bytesScanned, product: found, message: found ? "Знайдено товар у XML-фіді." : "Товар із таким кодом не знайдено." }, { headers: { "cache-control": "no-store" } });
+      } catch (error) {
+        return Response.json({ status: "error", message: String(error?.message || error) }, { status: 500 });
+      }
+    }
     if (url.pathname === "/api/feed-check") {
       try {
         const response = await fetch(FEED_URL);
