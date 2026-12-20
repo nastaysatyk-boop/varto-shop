@@ -5,5 +5,12 @@
   "assets": {
     "directory": "./",
     "binding": "ASSETS"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "varto-catalog",
+      "database_id": "5eeb4487-0506-4a3e-b6e1-bb3fc22c0942"
+    }
+  ]
 }
