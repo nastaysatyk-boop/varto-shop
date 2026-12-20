@@ -35,14 +35,14 @@ start.addEventListener("click",async()=>{
   while(true){
    round++;
    log.textContent="Партія "+round+" — обробка фіда з позиції "+offset+"…";
-   const r=await fetch("/api/catalog-import?offset="+offset,{headers:{"x-catalog-import-key":key.value}});
+   const r=await fetch("/api/catalog-import",{headers:{"x-catalog-import-key":key.value}});
    const data=await r.json();
    if(!r.ok||data.status!=="ok")throw new Error(data.message||"Помилка імпорту");
    total+=data.imported||0;offset=data.nextOffset;
    log.textContent="Партій виконано: "+round+"\nТоварів додано/оновлено: "+total+"\nПеревірено позицій фіда: "+offset+"\n"+(data.complete?"ІМПОРТ ЗАВЕРШЕНО.":"Продовжую автоматично…");
    if(data.complete)break;
   }
- }catch(e){log.textContent+="\nЗупинено: "+e.message+"\nНатисни кнопку ще раз, щоб продовжити з початку або після перевірки."; }
+ }catch(e){log.textContent+="\nЗупинено: "+e.message+"\nНатисни кнопку ще раз — імпорт продовжиться з останньої успішної партії."; }
  finally{running=false;start.disabled=false}
 });
 </script></body></html>
