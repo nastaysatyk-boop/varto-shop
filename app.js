@@ -26,6 +26,8 @@ $("#categories").addEventListener("click",e=>{const b=e.target.closest("[data-ca
 $("#products").addEventListener("click",e=>{const b=e.target.closest("[data-add]");if(!b)return;const p=products.find(x=>x.id===b.dataset.add);if(!p||p.stock<=0)return;const old=cart.find(x=>x.id===p.id);if(old){if(old.qty<p.stock)old.qty++}else cart.push({...p,qty:1});drawCart();openCart()});
 $("#cartLines").addEventListener("click",e=>{const del=e.target.closest("[data-del]");if(del){cart=cart.filter(x=>x.id!==del.dataset.del);drawCart();return}const qty=e.target.closest("[data-qty]");if(qty){const item=cart.find(x=>x.id===qty.dataset.id);if(!item)return;item.qty=Math.max(0,Math.min(item.stock,item.qty+Number(qty.dataset.qty)));if(item.qty===0)cart=cart.filter(x=>x.id!==item.id);drawCart()}});
 $("#loadMore").addEventListener("click",()=>loadProducts());
+// Automatically fetch the next safe batch as the visitor approaches the end of the catalog.
+if("IntersectionObserver" in window){const catalogLoader=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&hasMore&&!loading)loadProducts()},{rootMargin:"500px 0px"});catalogLoader.observe($("#loadMore"));}
 $("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;$("#checkout").onclick=()=>{if(!cart.length)return;closeCart();$("#status").textContent="";$("#orderDialog").showModal()};$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
 $("#orderForm").addEventListener("submit",async e=>{
  e.preventDefault();if(!cart.length)return;
