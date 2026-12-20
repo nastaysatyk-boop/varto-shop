@@ -274,15 +274,15 @@ export default {
             bytesScanned += part.value.byteLength;
             buffer += decoder.decode(part.value, { stream: true });
             if (!inOffers) {
-              const firstOffer = buffer.search(/<offer\\b/i);
+              const firstOffer = buffer.search(/<offer\b/i);
               if (firstOffer === -1) continue;
               const prefix = buffer.slice(0, firstOffer);
-              for (const m of prefix.matchAll(/<category\\b[^>]*\\bid=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/category>/gi)) categories[m[1]] = xmlText(m[2]);
+              for (const m of prefix.matchAll(/<category\b[^>]*\bid=["']([^"']+)["'][^>]*>([\s\S]*?)<\/category>/gi)) categories[m[1]] = xmlText(m[2]);
               buffer = buffer.slice(firstOffer);
               inOffers = true;
             }
             while (true) {
-              const start = buffer.search(/<offer\\b/i);
+              const start = buffer.search(/<offer\b/i);
               if (start === -1) { buffer = buffer.slice(-16); break; }
               if (start > 0) buffer = buffer.slice(start);
               const end = buffer.indexOf("</offer>");
@@ -290,7 +290,7 @@ export default {
               const offer = buffer.slice(0, end + 8);
               buffer = buffer.slice(end + 8);
               scannedOffers++;
-              const id = (offer.match(/<offer\\b[^>]*\\bid=["']([^"']+)["']/i) || [])[1] || "";
+              const id = (offer.match(/<offer\b[^>]*\bid=["']([^"']+)["']/i) || [])[1] || "";
               if (id && ids.has(id) && duplicateIds.length < 30) duplicateIds.push(id);
               if (id) ids.add(id);
               const product = parseOffer(offer, categories);
