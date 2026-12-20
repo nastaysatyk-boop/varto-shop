@@ -85,7 +85,11 @@ async function importCatalogBatch(request, env, url) {
   if (!env.CATALOG_IMPORT_KEY || request.headers.get("x-catalog-import-key") !== env.CATALOG_IMPORT_KEY) {
     return Response.json({ status: "error", message: "Доступ до імпорту заборонено." }, { status: 403 });
   }
-  const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
+  let offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
+  if (!url.searchParams.has("offset")) {
+    const saved = await env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first();
+    offset = Math.max(0, Math.min(1000000, Number(saved?.value) || 0));
+  }
   const batchSize = 1000;
   const response = await fetch(FEED_URL);
   if (!response.ok || !response.body) return Response.json({ status: "error", message: "Фід постачальника недоступний.", httpStatus: response.status }, { status: 502 });
