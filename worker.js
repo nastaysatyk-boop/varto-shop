@@ -318,7 +318,8 @@ export default {
       checks.readyToReceiveManualOrders = telegramReady && feedReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
-    if (url.pathname === "/api/products") return getProducts(url, env);\n    if (url.pathname === "/api/catalog-import") return importCatalogBatch(request, env, url);
+    if (url.pathname === "/api/products") return getProducts(url, env);
+    if (url.pathname === "/api/catalog-import") return importCatalogBatch(request, env, url);
     if (url.pathname === "/api/order") return createOrder(request, env);
     if (url.pathname === "/api/feed-sample") {
       try {
