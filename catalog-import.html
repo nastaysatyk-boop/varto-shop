@@ -35,9 +35,16 @@ start.addEventListener("click",async()=>{
   while(true){
    round++;
    log.textContent="Партія "+round+" — обробка фіда з позиції "+offset+"…";
-   const r=await fetch("/api/catalog-import",{headers:{"x-catalog-import-key":key.value}});
-   const data=await r.json();
-   if(!r.ok||data.status!=="ok"){const info=[data.message||"Помилка імпорту",data.stage?"Етап: "+data.stage:"",data.errorName?"Тип: "+data.errorName:"",data.details||"",data.bytesScanned!=null?"Прочитано байтів: "+data.bytesScanned:"",data.productsParsed!=null?"Розібрано товарів: "+data.productsParsed:""].filter(Boolean).join("\n");throw new Error(info)}
+   let r,data,raw="";
+   try{
+    r=await fetch("/api/catalog-import?request="+Date.now(),{method:"POST",cache:"no-store",headers:{"x-catalog-import-key":key.value,"accept":"application/json"}});
+   }catch(e){
+    throw new Error("Не вдалося з'єднатися з Worker. "+String(e?.name||"Error")+": "+String(e?.message||e)+(navigator.onLine?"":"; пристрій не має з'єднання з інтернетом."));
+   }
+   try{raw=await r.text();data=JSON.parse(raw)}catch(e){
+    throw new Error("Worker повернув не JSON. HTTP "+r.status+"; тип відповіді: "+(r.headers.get("content-type")||"невідомий")+". Відповідь: "+raw.slice(0,1000));
+   }
+   if(!r.ok||data.status!=="ok"){const info=[data.message||"Помилка імпорту",data.stage?"Етап: "+data.stage:"",data.errorName?"Тип: "+data.errorName:"",data.details||"",data.httpStatus!=null?"HTTP фіда: "+data.httpStatus:"",data.bytesScanned!=null?"Прочитано байтів: "+data.bytesScanned:"",data.productsParsed!=null?"Розібрано товарів: "+data.productsParsed:""].filter(Boolean).join("\n");throw new Error("HTTP "+r.status+"\n"+info)}
    total+=data.imported||0;offset=data.nextOffset;
    log.textContent="Партій виконано: "+round+"\nТоварів додано/оновлено: "+total+"\nПеревірено позицій фіда: "+offset+"\n"+(data.complete?"ІМПОРТ ЗАВЕРШЕНО.":"Продовжую автоматично…");
    if(data.complete)break;
