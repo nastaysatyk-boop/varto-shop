@@ -259,6 +259,68 @@ export default {
       checks.readyToReceiveManualOrders = telegramReady && feedReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
+    if (url.pathname === "/api/catalog-audit") {
+      try {
+        const response = await fetch(FEED_URL);
+        if (!response.ok || !response.body) return Response.json({ status: "error", message: "Не вдалося завантажити фід DROPS.", httpStatus: response.status }, { status: 502 });
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "", categories = {}, inOffers = false, scannedOffers = 0, validProducts = 0, withoutStock = 0, invalidProducts = 0, bytesScanned = 0;
+        const ids = new Set(), duplicateIds = [], cheapest = [], mostExpensive = [];
+        try {
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            bytesScanned += part.value.byteLength;
+            buffer += decoder.decode(part.value, { stream: true });
+            if (!inOffers) {
+              const firstOffer = buffer.search(/<offer\\b/i);
+              if (firstOffer === -1) continue;
+              const prefix = buffer.slice(0, firstOffer);
+              for (const m of prefix.matchAll(/<category\\b[^>]*\\bid=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/category>/gi)) categories[m[1]] = xmlText(m[2]);
+              buffer = buffer.slice(firstOffer);
+              inOffers = true;
+            }
+            while (true) {
+              const start = buffer.search(/<offer\\b/i);
+              if (start === -1) { buffer = buffer.slice(-16); break; }
+              if (start > 0) buffer = buffer.slice(start);
+              const end = buffer.indexOf("</offer>");
+              if (end === -1) break;
+              const offer = buffer.slice(0, end + 8);
+              buffer = buffer.slice(end + 8);
+              scannedOffers++;
+              const id = (offer.match(/<offer\\b[^>]*\\bid=["']([^"']+)["']/i) || [])[1] || "";
+              if (id && ids.has(id) && duplicateIds.length < 30) duplicateIds.push(id);
+              if (id) ids.add(id);
+              const product = parseOffer(offer, categories);
+              if (!product) { invalidProducts++; continue; }
+              validProducts++;
+              if (product.stock <= 0) withoutStock++;
+              const entry = { id: product.id, name: product.name, price: product.price, stock: product.stock };
+              cheapest.push(entry);
+              cheapest.sort((a, b) => a.price - b.price);
+              if (cheapest.length > 10) cheapest.pop();
+              mostExpensive.push(entry);
+              mostExpensive.sort((a, b) => b.price - a.price);
+              if (mostExpensive.length > 10) mostExpensive.pop();
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {});
+        }
+        return Response.json({
+          status: "ok",
+          source: "DROPS XML feed",
+          note: "Ціни в цьому звіті — роздрібні ціни фіду, які показує VARTO. Оптові ціни з кабінету DROPS у фіді окремо не передаються, тому маржу тут не обчислено.",
+          bytesScanned, scannedOffers, validProducts, invalidProducts, withoutStock,
+          duplicateIdCount: duplicateIds.length, duplicateIds,
+          cheapest, mostExpensive
+        }, { headers: { "cache-control": "no-store", "content-type": "application/json; charset=utf-8" } });
+      } catch (error) {
+        return Response.json({ status: "error", message: String(error?.message || error) }, { status: 500 });
+      }
+    }
     if (url.pathname === "/api/products") return getProducts(url);
     if (url.pathname === "/api/order") return createOrder(request, env);
     if (url.pathname === "/api/feed-sample") {
