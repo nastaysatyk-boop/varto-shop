@@ -129,7 +129,7 @@ async function importCatalogBatch(request, env, url) {
         buffer = buffer.slice(close + 8);
         if (offerIndex >= offset && offerIndex < offset + batchSize) {
           const p = parseOffer(offer, categories);
-          if (p && p.stock > 0) products.push(p);
+          if (p) products.push(p); // Persist zero stock too, so sold-out products disappear from the storefront.
         }
         offerIndex++;
         if (offerIndex >= offset + batchSize) {
