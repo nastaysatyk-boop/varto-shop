@@ -37,7 +37,7 @@ start.addEventListener("click",async()=>{
    log.textContent="Партія "+round+" — обробка фіда з позиції "+offset+"…";
    const r=await fetch("/api/catalog-import",{headers:{"x-catalog-import-key":key.value}});
    const data=await r.json();
-   if(!r.ok||data.status!=="ok")throw new Error(data.message||"Помилка імпорту");
+   if(!r.ok||data.status!=="ok"){const info=[data.message||"Помилка імпорту",data.stage?"Етап: "+data.stage:"",data.errorName?"Тип: "+data.errorName:"",data.details||"",data.bytesScanned!=null?"Прочитано байтів: "+data.bytesScanned:"",data.productsParsed!=null?"Розібрано товарів: "+data.productsParsed:""].filter(Boolean).join("\n");throw new Error(info)}
    total+=data.imported||0;offset=data.nextOffset;
    log.textContent="Партій виконано: "+round+"\nТоварів додано/оновлено: "+total+"\nПеревірено позицій фіда: "+offset+"\n"+(data.complete?"ІМПОРТ ЗАВЕРШЕНО.":"Продовжую автоматично…");
    if(data.complete)break;
