@@ -6,6 +6,7 @@
     "directory": "./",
     "binding": "ASSETS"
   },
+  "migrations_dir": "migrations",
   "d1_databases": [
     {
       "binding": "DB",
