@@ -49,7 +49,7 @@ start.addEventListener("click",async()=>{
    log.textContent="Партій виконано: "+round+"\nТоварів додано/оновлено: "+total+"\nПеревірено позицій фіда: "+offset+"\n"+(data.complete?"ІМПОРТ ЗАВЕРШЕНО.":"Продовжую автоматично…");
    if(data.complete)break;
   }
- }catch(e){log.textContent+="\nЗупинено: "+e.message+"\nНатисни кнопку ще раз — імпорт продовжиться з останньої успішної партії."; }
+ }catch(e){log.textContent+="\nЗупинено: "+String(e?.name||"Error")+": "+String(e?.message||e)+"\n"+String(e?.stack||"").slice(0,1800)+"\nНатисни кнопку ще раз — імпорт продовжиться з останньої успішної партії."; }
  finally{running=false;start.disabled=false}
 });
 </script></body></html>
