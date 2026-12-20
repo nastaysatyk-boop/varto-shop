@@ -306,7 +306,23 @@ export default {
     if (url.pathname === "/api/health") return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
     if (url.pathname === "/api/config-check") return Response.json({ status: "ok", telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), dropsConfigured: Boolean(env.DROPS_API_TOKEN) });
     if (url.pathname === "/api/ready-check") {
-      const checks = { orderMode: "manual_telegram", supplierApiCallsEnabled: false, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN) };
+      const checks = { orderMode: "manual_telegram", supplierApiCallsEnabled: false, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), databaseConfigured: Boolean(env.DB) };
+      let databaseReady = false, productCount = null, importStatus = null, importCursor = null, databaseError = null;
+      if (env.DB) {
+        try {
+          const [countRow, statusRow, cursorRow] = await Promise.all([
+            env.DB.prepare("SELECT COUNT(*) AS count FROM products").first(),
+            env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_status").first(),
+            env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first()
+          ]);
+          databaseReady = true;
+          productCount = Number(countRow?.count || 0);
+          importStatus = statusRow?.value || "not_started";
+          importCursor = Number(cursorRow?.value || 0);
+        } catch (error) {
+          databaseError = String(error?.message || error);
+        }
+      }
       let telegramReady = false;
       if (env.TELEGRAM_BOT_TOKEN) {
         try {
@@ -323,10 +339,16 @@ export default {
         feedReady = feed.ok && Boolean(feed.body);
         await feed.body?.cancel().catch(() => {});
       } catch {}
+      checks.databaseReady = databaseReady;
+      checks.productCount = productCount;
+      checks.importStatus = importStatus;
+      checks.importCursor = importCursor;
+      if (databaseError) checks.databaseError = databaseError;
       checks.telegramReady = telegramReady;
       checks.feedReady = feedReady;
       checks.feedHttpStatus = feedStatus;
-      checks.readyToReceiveManualOrders = telegramReady && feedReady;
+      checks.readyForStorefront = databaseReady && feedReady;
+      checks.readyToReceiveManualOrders = databaseReady && telegramReady && feedReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
     if (url.pathname === "/api/products") return getProducts(url, env);
