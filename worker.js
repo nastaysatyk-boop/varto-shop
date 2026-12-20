@@ -154,6 +154,9 @@ async function createOrder(request, env) {
   const warehouse = String(data.warehouse || "").trim().slice(0, 180);
   const comment = String(data.comment || "").trim().slice(0, 500);
   const externalOrderId = String(data.external_order_id || "").trim().slice(0, 100);
+  if (data.privacy_consent !== "on" && data.privacy_consent !== true) {
+    return Response.json({ error: "Підтверди згоду на обробку персональних даних перед оформленням замовлення." }, { status: 400 });
+  }
   if (name.split(" ").filter(Boolean).length < 2 || phone.length < 9 || !["np", "ukrposhta"].includes(deliveryService) || city.length < 2 || warehouse.length < 2 || !externalOrderId) {
     return Response.json({ error: "Вкажи ім’я та прізвище, телефон, службу доставки, місто й відділення." }, { status: 400 });
   }
