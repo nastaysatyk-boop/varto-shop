@@ -14,7 +14,7 @@ function drawProducts(){
 async function loadProducts(reset=false){
  if(loading)return;loading=true;if(reset){products=[];nextOffset=0;hasMore=true}drawProducts();
  try{
-  const r=await fetch("/api/products?offset="+nextOffset+"&limit=24&category="+encodeURIComponent(chosen));
+  const r=await fetch("/api/products?offset="+nextOffset+"&limit=48&category="+encodeURIComponent(chosen));
   const data=await r.json();if(!r.ok||data.status!=="ok")throw Error(data.message||"Не вдалося завантажити каталог");
   products.push(...data.products);nextOffset=data.nextOffset;hasMore=data.hasMore;
  }catch(err){$("#products").innerHTML=`<div class="empty">${esc(err.message)}. Спробуй оновити сторінку.</div>`;hasMore=false}
