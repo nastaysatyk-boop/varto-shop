@@ -82,7 +82,17 @@ async function getProducts(url, env) {
 
 async function importCatalogBatch(request, env, url) {
   if (!env.DB) return Response.json({ status: "error", message: "База даних не підключена." }, { status: 503 });
-  if (!env.CATALOG_IMPORT_KEY || request.headers.get("x-catalog-import-key") !== env.CATALOG_IMPORT_KEY) {
+  const encodedImportKey = request.headers.get("x-catalog-import-key-b64") || "";
+  let suppliedImportKey = "";
+  try {
+    const base64 = encodedImportKey.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    suppliedImportKey = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (_) {
+    suppliedImportKey = "";
+  }
+  if (!env.CATALOG_IMPORT_KEY || suppliedImportKey !== env.CATALOG_IMPORT_KEY) {
     return Response.json({ status: "error", message: "Доступ до імпорту заборонено." }, { status: 403 });
   }
   let offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
