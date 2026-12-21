@@ -93,7 +93,17 @@ async function importCatalogBatch(request, env, url) {
     suppliedImportKey = "";
   }
   if (!env.CATALOG_IMPORT_KEY || suppliedImportKey !== env.CATALOG_IMPORT_KEY) {
-    return Response.json({ status: "error", message: "Доступ до імпорту заборонено." }, { status: 403 });
+    return Response.json({
+      status: "error",
+      message: "Доступ до імпорту заборонено.",
+      diagnostic: {
+        secretConfigured: Boolean(env.CATALOG_IMPORT_KEY),
+        encodedHeaderReceived: Boolean(encodedImportKey),
+        decodedLength: suppliedImportKey.length,
+        configuredLength: String(env.CATALOG_IMPORT_KEY || "").length,
+        match: false
+      }
+    }, { status: 403, headers: { "cache-control": "no-store" } });
   }
   let offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
   if (!url.searchParams.has("offset")) {
