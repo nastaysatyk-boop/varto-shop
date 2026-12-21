@@ -19,6 +19,10 @@ function drawProducts(append=false,newItems=null){
  const items=newItems||(chosen==="all"?products:products.filter(p=>p.category===chosen));
  if(append&&items.length){
   $("#products").insertAdjacentHTML("beforeend",items.map(productCard).join(""));
+ }else if(append&&products.length){
+  // Empty final page: preserve products already rendered.
+  updateCatalogControls();
+  return;
  }else{
   $("#products").innerHTML=items.length?items.map(productCard).join(""):`<div class="empty">${loading?"Завантажуємо товари…":loadError?`${esc(loadError)}<br><button data-retry>Повторити завантаження</button>`:"У цій категорії поки немає товарів."}</div>`;
  }
@@ -67,8 +71,8 @@ $("#orderForm").addEventListener("submit",async e=>{
  if(btn)btn.disabled=true;
  $("#status").textContent="Перевіряємо ціни й наявність…";
  const baseData=Object.fromEntries(new FormData(form));
- let externalOrderId=sessionStorage.getItem("varto_pending_order_id");
- if(!externalOrderId){externalOrderId="VARTO-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));sessionStorage.setItem("varto_pending_order_id",externalOrderId)}
+ let externalOrderId="";try{externalOrderId=sessionStorage.getItem("varto_pending_order_id")||""}catch{}
+ if(!externalOrderId){externalOrderId="VARTO-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));try{sessionStorage.setItem("varto_pending_order_id",externalOrderId)}catch{}}
  const sendOrder=async()=>{
   const data={...baseData,external_order_id:externalOrderId,items:cart.map(({id,name,price,qty})=>({id,name,price,qty})),total:cart.reduce((n,p)=>n+p.price*p.qty,0)};
   const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
@@ -85,7 +89,7 @@ $("#orderForm").addEventListener("submit",async e=>{
    ({r,j}=await sendOrder());
   }
   if(!r.ok){const diagnostic=[j.error||"Не вдалося надіслати",j.dropsHttpStatus?`HTTP: ${j.dropsHttpStatus}`:"",j.dropsApiStatus?`Статус API: ${j.dropsApiStatus}`:"",j.dropsReason?`Причина DROPS: ${j.dropsReason}`:""].filter(Boolean).join("\n");throw Error(diagnostic)}
-  if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="Замовлення № "+j.orderNumber+" отримано! Ми зв’яжемося з тобою для підтвердження. Постачальнику замовлення ще не відправлено.";sessionStorage.removeItem("varto_pending_order_id");cart=[];drawCart();form.reset();
+  if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="Замовлення № "+j.orderNumber+" отримано! Ми зв’яжемося з тобою для підтвердження. Постачальнику замовлення ще не відправлено.";try{sessionStorage.removeItem("varto_pending_order_id")}catch{}cart=[];drawCart();form.reset();
  }catch(err){$("#status").textContent=err.message}
  finally{orderSubmitting=false;if(btn)btn.disabled=false}
 });
