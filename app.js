@@ -34,7 +34,7 @@ async function loadProducts(reset=false){
  }
  const generation=requestGeneration;
  const controller=new AbortController();
- requestController=controller;loading=true;drawProducts();
+ requestController=controller;loading=true;if(products.length)updateCatalogControls();else drawProducts();
  try{
   const r=await fetch("/api/products?offset="+nextOffset+"&limit=12&category="+encodeURIComponent(chosen),{signal:controller.signal});
   const data=await r.json();if(!r.ok||data.status!=="ok")throw Error(data.message||"Не вдалося завантажити каталог");
