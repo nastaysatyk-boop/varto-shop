@@ -139,14 +139,14 @@ async function importCatalogBatch(request, env, url) {
       bytesScanned += part.value.byteLength;
       buffer += decoder.decode(part.value, { stream: true });
       if (!inOffers) {
-        // Avoid a regular-expression search for every chunk; the supplier feed uses lowercase XML tags.
-        const firstOffer = buffer.indexOf("<offer");
-        if (firstOffer === -1) continue;
-        const firstNext = buffer.charCodeAt(firstOffer + 6);
-        if (firstNext !== 32 && firstNext !== 9 && firstNext !== 10 && firstNext !== 13 && firstNext !== 62) {
-          buffer = buffer.slice(firstOffer + 6);
-          continue;
+        // Skip the <offers> container and locate the first actual <offer ...> element.
+        let firstOffer = buffer.indexOf("<offer");
+        while (firstOffer !== -1) {
+          const next = buffer.charCodeAt(firstOffer + 6);
+          if (next === 32 || next === 9 || next === 10 || next === 13 || next === 62) break;
+          firstOffer = buffer.indexOf("<offer", firstOffer + 6);
         }
+        if (firstOffer === -1) continue;
         categories = readCategories(buffer.slice(0, firstOffer));
         buffer = buffer.slice(firstOffer);
         inOffers = true;
