@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <title>Імпорт каталогу — ВАРТО</title>
 <style>
 body{font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:40px auto;padding:0 18px;color:#26352d;background:#f7f7f2}
@@ -49,11 +50,11 @@ start.addEventListener("click",async()=>{
   log.textContent="Перевірка з'єднання не пройдена: "+String(checkError?.name||"Error")+": "+String(checkError?.message||checkError)+"\nСправжній ключ не надсилався під час перевірки.";
   running=false;start.disabled=false;return;
  }
- let offset=0,total=0,round=0;
+ let offset=0,updatedThisRun=0,existingCount=0,round=0;
  try{
   const progressResponse=await fetch("/api/ready-check?progress="+Date.now(),{cache:"no-store"});
-  if(progressResponse.ok){const progress=await progressResponse.json();offset=Number(progress.importCursor)||0;total=Number(progress.productCount)||0;}
-  log.textContent="Продовжую з позиції "+offset+". У базі вже є "+total+" товарів.";
+  if(progressResponse.ok){const progress=await progressResponse.json();offset=Number(progress.importCursor)||0;existingCount=Number(progress.productCount)||0;}
+  log.textContent="Продовжую з позиції "+offset+". У базі вже є "+existingCount+" товарів.";
   while(true){
    round++;
    log.textContent="Партія "+round+" — обробка фіда з позиції "+offset+"…";
@@ -77,7 +78,7 @@ start.addEventListener("click",async()=>{
     throw new Error("Worker повернув не JSON. HTTP "+r.status+"; тип відповіді: "+(r.headers.get("content-type")||"невідомий")+". Відповідь: "+raw.slice(0,1000));
    }
    if(!r.ok||data.status!=="ok"){const info=[data.message||"Помилка імпорту",data.stage?"Етап: "+data.stage:"",data.errorName?"Тип: "+data.errorName:"",data.details||"",data.diagnostic?"Діагностика: "+JSON.stringify(data.diagnostic):"",data.httpStatus!=null?"HTTP фіда: "+data.httpStatus:"",data.bytesScanned!=null?"Прочитано байтів: "+data.bytesScanned:"",data.productsParsed!=null?"Розібрано товарів: "+data.productsParsed:""].filter(Boolean).join("\n");throw new Error("HTTP "+r.status+"\n"+info)}
-   total+=data.imported||0;offset=data.nextOffset;
+   updatedThisRun+=data.imported||0;offset=data.nextOffset;
    log.textContent="Партій виконано: "+round+"\nТоварів додано/оновлено: "+total+"\nПеревірено позицій фіда: "+offset+"\n"+(data.complete?"ІМПОРТ ЗАВЕРШЕНО.":"Продовжую автоматично…");
    if(data.complete)break;
   }
