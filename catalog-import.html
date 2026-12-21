@@ -28,7 +28,10 @@ const key=document.querySelector("#key"),start=document.querySelector("#start"),
 let running=false;
 start.addEventListener("click",async()=>{
  if(running)return;
- if(key.value.length<32){log.textContent="Створи ключ щонайменше з 32 символів і збережи його в Cloudflare.";return}
+ const importKey=key.value.trim();
+ if(importKey.length<32){log.textContent="Ключ має містити щонайменше 32 символи. Перевір, що скопіювала його повністю.";return}
+ try{new Headers({"x-catalog-import-key":importKey})}catch(headerError){log.textContent="Ключ містить символи, які браузер не може передати в HTTP-заголовку. Створи в Cloudflare новий секрет із латинських літер і цифр без пробілів, перенесень рядка чи лапок. Сам ключ сюди не надсилай.";return}
+ if(!/^[\\x21-\\x7E]+$/.test(importKey)){log.textContent="Ключ має містити лише друковані ASCII-символи без пробілів. Перевір копіювання або створи новий секрет у Cloudflare.";return}
  running=true;start.disabled=true;
  try{
   log.textContent="Перевіряю з'єднання зі сторінкою магазину…";
@@ -51,11 +54,11 @@ start.addEventListener("click",async()=>{
    log.textContent="Партія "+round+" — обробка фіда з позиції "+offset+"…";
    let r,data,raw="";
    try{
-    r=await fetch("/api/catalog-import?request="+Date.now(),{method:"POST",cache:"no-store",headers:{"x-catalog-import-key":key.value,"accept":"application/json"}});
+    r=await fetch("/api/catalog-import?request="+Date.now(),{method:"POST",cache:"no-store",headers:{"x-catalog-import-key":importKey,"accept":"application/json"}});
    }catch(postError){
     log.textContent="POST-запит перервано. Перевіряю резервне з'єднання…";
     try{
-     r=await fetch("/api/catalog-import?request="+Date.now(),{method:"GET",cache:"no-store",headers:{"x-catalog-import-key":key.value,"accept":"application/json"}});
+     r=await fetch("/api/catalog-import?request="+Date.now(),{method:"GET",cache:"no-store",headers:{"x-catalog-import-key":importKey,"accept":"application/json"}});
     }catch(getError){
      throw new Error("Worker не повернув відповідь ні на POST, ні на GET. POST: "+String(postError?.name||"Error")+" — "+String(postError?.message||postError)+". GET: "+String(getError?.name||"Error")+" — "+String(getError?.message||getError)+(navigator.onLine?"":"; пристрій не має з'єднання з інтернетом."));
     }
