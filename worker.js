@@ -68,10 +68,20 @@ async function getProducts(url, env) {
   const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
   const limit = Math.max(1, Math.min(48, Number(url.searchParams.get("limit")) || 24));
   const category = url.searchParams.get("category") || "all";
+  const search = String(url.searchParams.get("q") || "").trim().slice(0, 100).replace(/[\\%_]/g, "\\  const category = url.searchParams.get("category") || "all";
   try {
     const query = category === "all"
       ? env.DB.prepare("SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE stock > 0 ORDER BY name LIMIT ? OFFSET ?").bind(limit, offset)
-      : env.DB.prepare("SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE stock > 0 AND category = ? ORDER BY name LIMIT ? OFFSET ?").bind(category, limit, offset);
+      : env.DB.prepare("SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE stock > 0 AND category = ? ORDER BY name LIMIT ? OFFSET ?").bind(category, limit, offset);");
+  try {
+    const where = category === "all" ? "stock > 0" : "stock > 0 AND category = ?";
+    const searchClause = search ? " AND name LIKE ? ESCAPE '\\\\'" : "";
+    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE " + where + searchClause + " ORDER BY name LIMIT ? OFFSET ?";
+    const bindings = [];
+    if (category !== "all") bindings.push(category);
+    if (search) bindings.push("%" + search + "%");
+    bindings.push(limit, offset);
+    const query = env.DB.prepare(sql).bind(...bindings);
     const result = await query.all();
     const products = result.results || [];
     return Response.json({ status: "ok", products, offset, nextOffset: offset + products.length, hasMore: products.length === limit, source: "d1" }, { headers: { "cache-control": "public, max-age=60" } });
