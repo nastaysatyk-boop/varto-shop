@@ -238,6 +238,7 @@ async function createOrder(request, env) {
   if (contentLength > 32768) return Response.json({ error: "Занадто великий запит." }, { status: 413 });
   let data;
   try { data = await request.json(); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return Response.json({ error: "Некоректні дані замовлення." }, { status: 400 });
   const name = String(data.name || "").trim().replace(/\s+/g, " ").slice(0, 100);
   const phone = String(data.phone || "").trim().slice(0, 40);
   const deliveryService = String(data.delivery_service || "").trim();
@@ -248,7 +249,8 @@ async function createOrder(request, env) {
   if (data.privacy_consent !== "on" && data.privacy_consent !== true) {
     return Response.json({ error: "Підтверди згоду на обробку персональних даних перед оформленням замовлення." }, { status: 400 });
   }
-  if (name.split(" ").filter(Boolean).length < 2 || phone.length < 9 || !["np", "ukrposhta"].includes(deliveryService) || city.length < 2 || warehouse.length < 2 || !/^VARTO-[A-Za-z0-9-]{10,80}$/.test(externalOrderId)) {
+  const phoneDigits = phone.replace(/\D/g, "");
+  if (name.split(" ").filter(Boolean).length < 2 || phoneDigits.length < 9 || phoneDigits.length > 15 || !["np", "ukrposhta"].includes(deliveryService) || city.length < 2 || warehouse.length < 2 || !/^VARTO-[A-Za-z0-9-]{10,80}$/.test(externalOrderId)) {
     return Response.json({ error: "Вкажи ім’я та прізвище, телефон, службу доставки, місто й відділення." }, { status: 400 });
   }
   if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 20) {
@@ -257,6 +259,7 @@ async function createOrder(request, env) {
   const requested = [];
   const uniqueIds = new Set();
   for (const item of data.items) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return Response.json({ error: "Одна з позицій замовлення має некоректні дані." }, { status: 400 });
     const id = String(item.id || "").trim().slice(0, 80);
     const qty = Math.floor(Number(item.qty));
     if (!id || !Number.isInteger(qty) || qty < 1 || qty > 99 || uniqueIds.has(id)) {
