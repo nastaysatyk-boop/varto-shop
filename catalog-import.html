@@ -30,6 +30,20 @@ start.addEventListener("click",async()=>{
  if(running)return;
  if(key.value.length<32){log.textContent="Створи ключ щонайменше з 32 символів і збережи його в Cloudflare.";return}
  running=true;start.disabled=true;
+ try{
+  log.textContent="Перевіряю з'єднання зі сторінкою магазину…";
+  const health=await fetch("/api/health?probe="+Date.now(),{method:"GET",cache:"no-store"});
+  const healthText=await health.text();
+  if(!health.ok)throw new Error("Перевірка Worker: HTTP "+health.status+" — "+healthText.slice(0,300));
+  log.textContent="Worker доступний. Перевіряю захищений маршрут…";
+  const probe=await fetch("/api/catalog-import?probe="+Date.now(),{method:"GET",cache:"no-store",headers:{"x-catalog-import-key":"connection-check","accept":"application/json"}});
+  const probeText=await probe.text();
+  if(probe.status!==403)throw new Error("Перевірка захищеного маршруту: очікувався HTTP 403 без справжнього ключа, отримано HTTP "+probe.status+". "+probeText.slice(0,500));
+  log.textContent="З'єднання і захищений маршрут працюють. Починаю імпорт…";
+ }catch(checkError){
+  log.textContent="Перевірка з'єднання не пройдена: "+String(checkError?.name||"Error")+": "+String(checkError?.message||checkError)+"\nСправжній ключ не надсилався під час перевірки.";
+  running=false;start.disabled=false;return;
+ }
  let offset=0,total=0,round=0;
  try{
   while(true){
