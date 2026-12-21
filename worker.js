@@ -232,6 +232,9 @@ async function findFeedProducts(ids) {
 async function createOrder(request, env) {
   if (request.method !== "POST") return Response.json({ error: "Метод не підтримується." }, { status: 405 });
   if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ error: "Прийом замовлень ще не підключено. Спробуй пізніше." }, { status: 503 });
+  if (!env.DB) return Response.json({ error: "База замовлень тимчасово недоступна. Спробуй пізніше." }, { status: 503 });
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > 32768) return Response.json({ error: "Занадто великий запит." }, { status: 413 });
   let data;
   try { data = await request.json(); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
   const name = String(data.name || "").trim().replace(/\s+/g, " ").slice(0, 100);
@@ -251,12 +254,14 @@ async function createOrder(request, env) {
     return Response.json({ error: "У замовленні має бути від 1 до 20 позицій." }, { status: 400 });
   }
   const requested = [];
+  const uniqueIds = new Set();
   for (const item of data.items) {
     const id = String(item.id || "").trim().slice(0, 80);
     const qty = Math.floor(Number(item.qty));
-    if (!id || !Number.isInteger(qty) || qty < 1 || qty > 99) {
-      return Response.json({ error: "Одна з позицій замовлення має некоректні дані." }, { status: 400 });
+    if (!id || !Number.isInteger(qty) || qty < 1 || qty > 99 || uniqueIds.has(id)) {
+      return Response.json({ error: "Одна з позицій замовлення має некоректні дані або повторюється." }, { status: 400 });
     }
+    uniqueIds.add(id);
     requested.push({ id, qty });
   }
   let currentProducts;
@@ -400,101 +405,6 @@ export default {
       }
     }
     if (url.pathname === "/api/order") return createOrder(request, env);
-    if (url.pathname === "/api/feed-sample") {
-      try {
-        const response = await fetch(FEED_URL);
-        if (!response.ok) return Response.json({ status: "error", stage: "supplier", httpStatus: response.status }, { status: 502 });
-        const reader = response.body?.getReader();
-        if (!reader) return Response.json({ status: "error", stage: "stream" }, { status: 502 });
-        const decoder = new TextDecoder("utf-8");
-        const feedContentType = response.headers.get("content-type");
-        let xml = "", bytes = 0, offer = "";
-        while (bytes < 12000000) {
-          const part = await reader.read();
-          if (part.done) break;
-          bytes += part.value.byteLength;
-          xml += decoder.decode(part.value, { stream: true });
-          const startOffer = xml.indexOf("<offer ");
-          if (startOffer !== -1) {
-            const endOffer = xml.indexOf("</offer>", startOffer);
-            if (endOffer !== -1) { offer = xml.slice(startOffer, endOffer + 8); break; }
-          }
-          if (xml.length > 200000) xml = xml.slice(-100000);
-        }
-        await reader.cancel().catch(() => {});
-        const rawTag = name => {
-          const match = offer.match(new RegExp("<" + name + ">([\s\\S]*?)</" + name + ">"));
-          return match ? xmlText(match[1]) : null;
-        };
-        const codePoints = value => value === null ? null : [...value].slice(0, 45).map(ch => "U+" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"));
-        const pictures = [...offer.matchAll(/<picture>([\s\S]*?)<\/picture>/g)].map(m => xmlText(m[1]));
-        return Response.json({
-          status: offer ? "ok" : "not_found", bytesScanned: bytes, feedContentType,
-          xmlDeclaration: (xml.match(/<\?xml[^>]*\?>/) || [])[0] || null,
-          product: offer ? {
-            rawNameCodePoints: codePoints(rawTag("name_ua")), repairedNameCodePoints: codePoints(rawTag("name_ua")),
-            id: (offer.match(/<offer\s+id="([^"]+)"/) || [])[1] || null,
-            name: rawTag("name"), nameUa: rawTag("name_ua"), price: rawTag("price"),
-            currency: rawTag("currencyId"), categoryId: rawTag("categoryId"), vendor: rawTag("vendor"),
-            stock: rawTag("stock_quantity"), status: rawTag("status"), pictures,
-            descriptionUaAvailable: /<description_ua>/.test(offer)
-          } : null,
-          message: offer ? "Знайдено перший товар у XML." : "Перший товар не знайдено в межах 12 МБ."
-        }, { headers: { "content-type": "application/json; charset=utf-8" } });
-      } catch (error) {
-        return Response.json({ status: "error", stage: "fetch", message: String(error?.message || error) }, { status: 500 });
-      }
-    }
-    if (url.pathname === "/api/feed-product") {
-      const wantedId = url.searchParams.get("id") || "";
-      if (!wantedId) return Response.json({ status: "error", message: "Вкажи код товару в параметрі id." }, { status: 400 });
-      try {
-        const response = await fetch(FEED_URL);
-        if (!response.ok || !response.body) return Response.json({ status: "error", stage: "supplier", httpStatus: response.status }, { status: 502 });
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder("utf-8");
-        let buffer = "", found = null, bytesScanned = 0;
-        while (true) {
-          const part = await reader.read();
-          if (part.done) break;
-          bytesScanned += part.value.byteLength;
-          buffer += decoder.decode(part.value, { stream: true });
-          while (true) {
-            const start = buffer.search(/<offer\b/i);
-            if (start === -1) { buffer = buffer.slice(-16); break; }
-            if (start > 0) buffer = buffer.slice(start);
-            const end = buffer.indexOf("</offer>");
-            if (end === -1) break;
-            const offer = buffer.slice(0, end + 8);
-            buffer = buffer.slice(end + 8);
-            const id = (offer.match(/<offer\b[^>]*\bid=["']([^"']+)["']/i) || [])[1] || "";
-            if (id !== wantedId) continue;
-            const tag = name => xmlTag(offer, name) || null;
-            found = { id, name: tag("name_ua") || tag("name"), price: tag("price"), currency: tag("currencyId"), stock: tag("stock_quantity"), vendor: tag("vendor") };
-            break;
-          }
-          if (found) break;
-        }
-        await reader.cancel().catch(() => {});
-        return Response.json({ status: found ? "ok" : "not_found", bytesScanned, product: found, message: found ? "Знайдено товар у XML-фіді." : "Товар із таким кодом не знайдено." }, { headers: { "cache-control": "no-store" } });
-      } catch (error) {
-        return Response.json({ status: "error", message: String(error?.message || error) }, { status: 500 });
-      }
-    }
-    if (url.pathname === "/api/feed-check") {
-      try {
-        const response = await fetch(FEED_URL);
-        if (!response.ok) return Response.json({ status: "error", stage: "supplier", httpStatus: response.status }, { status: 502 });
-        const reader = response.body?.getReader();
-        if (!reader) return Response.json({ status: "error", stage: "stream", message: "DROPS не повернув потік даних." }, { status: 502 });
-        const first = await reader.read();
-        await reader.cancel().catch(() => {});
-        const sample = first.value ? new TextDecoder().decode(first.value).slice(0, 4000) : "";
-        return Response.json({ status: "ok", contentType: response.headers.get("content-type"), firstChunkBytes: first.value?.byteLength || 0, streamFinished: Boolean(first.done), sample });
-      } catch (error) {
-        return Response.json({ status: "error", stage: "fetch", message: String(error?.message || error) }, { status: 500 });
-      }
-    }
     return env.ASSETS.fetch(request);
   }
 };
