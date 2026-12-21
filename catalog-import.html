@@ -31,7 +31,7 @@ start.addEventListener("click",async()=>{
  const importKey=key.value.trim();
  if(importKey.length<32){log.textContent="Ключ має містити щонайменше 32 символи. Перевір, що скопіювала його повністю.";return}
  try{new Headers({"x-catalog-import-key":importKey})}catch(headerError){log.textContent="Ключ містить символи, які браузер не може передати в HTTP-заголовку. Створи в Cloudflare новий секрет із латинських літер і цифр без пробілів, перенесень рядка чи лапок. Сам ключ сюди не надсилай.";return}
- if(!/^[\\x21-\\x7E]+$/.test(importKey)){log.textContent="Ключ має містити лише друковані ASCII-символи без пробілів. Перевір копіювання або створи новий секрет у Cloudflare.";return}
+ if(!/^[\x21-\x7E]+$/.test(importKey)){log.textContent="Ключ має містити лише друковані ASCII-символи без пробілів. Перевір копіювання або створи новий секрет у Cloudflare.";return}
  running=true;start.disabled=true;
  try{
   log.textContent="Перевіряю з'єднання зі сторінкою магазину…";
