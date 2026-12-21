@@ -324,6 +324,7 @@ async function createOrder(request, env) {
     });
     const telegramResult = await telegramResponse.json();
     if (!telegramResponse.ok || telegramResult.ok !== true) {
+      await env.DB.prepare("DELETE FROM catalog_meta WHERE key = ? AND value = 'sending'").bind(orderKey).run();
       return Response.json({ error: "Не вдалося надіслати замовлення в Telegram. Спробуй ще раз або зв’яжися з магазином." }, { status: 502 });
     }
   } catch {
