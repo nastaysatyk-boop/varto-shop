@@ -67,7 +67,8 @@ $("#orderForm").addEventListener("submit",async e=>{
  if(btn)btn.disabled=true;
  $("#status").textContent="Перевіряємо ціни й наявність…";
  const baseData=Object.fromEntries(new FormData(form));
- const externalOrderId="VARTO-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));
+ let externalOrderId=sessionStorage.getItem("varto_pending_order_id");
+ if(!externalOrderId){externalOrderId="VARTO-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));sessionStorage.setItem("varto_pending_order_id",externalOrderId)}
  const sendOrder=async()=>{
   const data={...baseData,external_order_id:externalOrderId,items:cart.map(({id,name,price,qty})=>({id,name,price,qty})),total:cart.reduce((n,p)=>n+p.price*p.qty,0)};
   const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
@@ -84,7 +85,7 @@ $("#orderForm").addEventListener("submit",async e=>{
    ({r,j}=await sendOrder());
   }
   if(!r.ok){const diagnostic=[j.error||"Не вдалося надіслати",j.dropsHttpStatus?`HTTP: ${j.dropsHttpStatus}`:"",j.dropsApiStatus?`Статус API: ${j.dropsApiStatus}`:"",j.dropsReason?`Причина DROPS: ${j.dropsReason}`:""].filter(Boolean).join("\n");throw Error(diagnostic)}
-  if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="Замовлення № "+j.orderNumber+" отримано! Ми зв’яжемося з тобою для підтвердження. Постачальнику замовлення ще не відправлено.";cart=[];drawCart();form.reset();
+  if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="Замовлення № "+j.orderNumber+" отримано! Ми зв’яжемося з тобою для підтвердження. Постачальнику замовлення ще не відправлено.";sessionStorage.removeItem("varto_pending_order_id");cart=[];drawCart();form.reset();
  }catch(err){$("#status").textContent=err.message}
  finally{orderSubmitting=false;if(btn)btn.disabled=false}
 });
