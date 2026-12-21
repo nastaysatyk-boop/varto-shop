@@ -279,6 +279,18 @@ async function createOrder(request, env) {
   if (priceChanges.length) {
     return Response.json({ error: "Ціни деяких товарів змінилися. Підтверди нову вартість.", priceChanges }, { status: 409 });
   }
+  // Claim the order number in D1 before sending to Telegram to prevent duplicate messages.
+  const orderKey = "order:" + externalOrderId;
+  try {
+    const claim = await env.DB.prepare("INSERT OR IGNORE INTO catalog_meta (key,value,updated_at) VALUES (?, 'sending', CURRENT_TIMESTAMP)").bind(orderKey).run();
+    if (!claim.meta || claim.meta.changes !== 1) {
+      const previous = await env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind(orderKey).first();
+      if (previous?.value === "sent") return Response.json({ status: "ok", manual: true, orderNumber: externalOrderId, message: "Це замовлення вже отримано магазином." });
+      return Response.json({ error: "Це замовлення вже обробляється. Не надсилай його повторно." }, { status: 409 });
+    }
+  } catch {
+    return Response.json({ error: "Не вдалося захистити замовлення від дублювання. Спробуй пізніше." }, { status: 503 });
+  }
   const items = requested.map(item => {
     const current = currentProducts.get(item.id);
     return { id: current.id, title: current.name, price: current.price, qty: item.qty };
@@ -317,6 +329,7 @@ async function createOrder(request, env) {
   } catch {
     return Response.json({ error: "Telegram тимчасово недоступний. Замовлення не прийняте — спробуй ще раз." }, { status: 502 });
   }
+  await env.DB.prepare("UPDATE catalog_meta SET value = 'sent', updated_at = CURRENT_TIMESTAMP WHERE key = ?").bind(orderKey).run();
   return Response.json({ status: "ok", manual: true, orderNumber: externalOrderId, message: "Замовлення отримано магазином. Ми зв’яжемося для підтвердження." });
 }
 
