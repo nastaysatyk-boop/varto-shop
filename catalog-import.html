@@ -51,19 +51,26 @@ start.addEventListener("click",async()=>{
  }
  let offset=0,total=0,round=0;
  try{
+  const progressResponse=await fetch("/api/ready-check?progress="+Date.now(),{cache:"no-store"});
+  if(progressResponse.ok){const progress=await progressResponse.json();offset=Number(progress.importCursor)||0;total=Number(progress.productCount)||0;}
+  log.textContent="Продовжую з позиції "+offset+". У базі вже є "+total+" товарів.";
   while(true){
    round++;
    log.textContent="Партія "+round+" — обробка фіда з позиції "+offset+"…";
-   let r,data,raw="";
-   try{
-    r=await fetch("/api/catalog-import?request="+Date.now(),{method:"POST",cache:"no-store",headers:{"x-catalog-import-key-b64":encodedImportKey,"accept":"application/json"}});
-   }catch(postError){
+   let r,data,raw="",attempt=0;
+   while(true){
+    try{
+     r=await fetch("/api/catalog-import?request="+Date.now(),{method:"POST",cache:"no-store",headers:{"x-catalog-import-key-b64":encodedImportKey,"accept":"application/json"}});
+    }catch(postError){
     log.textContent="POST-запит перервано. Перевіряю резервне з'єднання…";
     try{
      r=await fetch("/api/catalog-import?request="+Date.now(),{method:"GET",cache:"no-store",headers:{"x-catalog-import-key-b64":encodedImportKey,"accept":"application/json"}});
     }catch(getError){
+     if(attempt<3){attempt++;log.textContent="Зв’язок перервався. Повторюю запит ("+attempt+"/3)…";await new Promise(resolve=>setTimeout(resolve,2000*attempt));continue;}
      throw new Error("Worker не повернув відповідь ні на POST, ні на GET. POST: "+String(postError?.name||"Error")+" — "+String(postError?.message||postError)+". GET: "+String(getError?.name||"Error")+" — "+String(getError?.message||getError)+(navigator.onLine?"":"; пристрій не має з'єднання з інтернетом."));
     }
+    if([502,503,504].includes(r.status)&&attempt<3){attempt++;log.textContent="Сервер тимчасово недоступний (HTTP "+r.status+"). Автоматично повторюю запит ("+attempt+"/3)…";await new Promise(resolve=>setTimeout(resolve,2000*attempt));continue;}
+    break;
    }
    try{raw=await r.text();data=JSON.parse(raw)}catch(e){
     throw new Error("Worker повернув не JSON. HTTP "+r.status+"; тип відповіді: "+(r.headers.get("content-type")||"невідомий")+". Відповідь: "+raw.slice(0,1000));
