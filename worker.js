@@ -233,6 +233,7 @@ async function createOrder(request, env) {
   if (request.method !== "POST") return Response.json({ error: "Метод не підтримується." }, { status: 405 });
   if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ error: "Прийом замовлень ще не підключено. Спробуй пізніше." }, { status: 503 });
   if (!env.DB) return Response.json({ error: "База замовлень тимчасово недоступна. Спробуй пізніше." }, { status: 503 });
+  if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return Response.json({ error: "Непідтримуваний формат запиту." }, { status: 415 });
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > 32768) return Response.json({ error: "Занадто великий запит." }, { status: 413 });
   let data;
@@ -247,7 +248,7 @@ async function createOrder(request, env) {
   if (data.privacy_consent !== "on" && data.privacy_consent !== true) {
     return Response.json({ error: "Підтверди згоду на обробку персональних даних перед оформленням замовлення." }, { status: 400 });
   }
-  if (name.split(" ").filter(Boolean).length < 2 || phone.length < 9 || !["np", "ukrposhta"].includes(deliveryService) || city.length < 2 || warehouse.length < 2 || !externalOrderId) {
+  if (name.split(" ").filter(Boolean).length < 2 || phone.length < 9 || !["np", "ukrposhta"].includes(deliveryService) || city.length < 2 || warehouse.length < 2 || !/^VARTO-[A-Za-z0-9-]{10,80}$/.test(externalOrderId)) {
     return Response.json({ error: "Вкажи ім’я та прізвище, телефон, службу доставки, місто й відділення." }, { status: 400 });
   }
   if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 20) {
@@ -335,7 +336,8 @@ async function createOrder(request, env) {
   } catch {
     return Response.json({ error: "Telegram тимчасово недоступний. Замовлення не прийняте — спробуй ще раз." }, { status: 502 });
   }
-  await env.DB.prepare("UPDATE catalog_meta SET value = 'sent', updated_at = CURRENT_TIMESTAMP WHERE key = ?").bind(orderKey).run();
+  // Telegram accepted the message; a failed status write must not report the order as failed.
+  try { await env.DB.prepare("UPDATE catalog_meta SET value = 'sent', updated_at = CURRENT_TIMESTAMP WHERE key = ?").bind(orderKey).run(); } catch {}
   return Response.json({ status: "ok", manual: true, orderNumber: externalOrderId, message: "Замовлення отримано магазином. Ми зв’яжемося для підтвердження." });
 }
 
