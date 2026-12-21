@@ -15,8 +15,8 @@ function updateCatalogControls(){
  $("#loadMore").disabled=loading;
  $("#loadMore").textContent=loading?"Завантажуємо…":"Показати ще товари";
 }
-function drawProducts(append=false){
- const items=chosen==="all"?products:products.filter(p=>p.category===chosen);
+function drawProducts(append=false,newItems=null){
+ const items=newItems||(chosen==="all"?products:products.filter(p=>p.category===chosen));
  if(append&&items.length){
   $("#products").insertAdjacentHTML("beforeend",items.map(productCard).join(""));
  }else{
@@ -40,7 +40,7 @@ async function loadProducts(reset=false){
   const data=await r.json();if(!r.ok||data.status!=="ok")throw Error(data.message||"Не вдалося завантажити каталог");
   if(generation!==requestGeneration)return;
   products.push(...data.products);nextOffset=data.nextOffset;hasMore=data.hasMore;loadError="";
-  drawProducts(true);
+  drawProducts(true,data.products);
  }catch(err){
   if(generation!==requestGeneration||err.name==="AbortError")return;
   loadError=String(err?.message||err||"Не вдалося завантажити каталог");
