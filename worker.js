@@ -385,6 +385,12 @@ export default {
         if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
         clean.push(item);
       }
+      if (data.complete === true && data.cleanup === true) {
+        const importedRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE updated_at = ?").bind(syncToken).first();
+        if (Number(importedRow?.count || 0) < 1) {
+          return Response.json({status:"error",message:"У поточному запуску не збережено жодного валідного товару. Каталог не позначено завершеним і залишки не змінено."},{status:409});
+        }
+      }
       const statements = clean.map(p => env.DB.prepare(
         "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=excluded.updated_at"
       ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor,syncToken));
