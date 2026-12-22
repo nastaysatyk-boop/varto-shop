@@ -1,0 +1,25 @@
+name: Check store readiness
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/check-store.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check live Worker readiness
+        run: |
+          node --input-type=module <<'NODE'
+          const base = "https://divine-hat-e7ac.varto-shop.workers.dev";
+          for (const path of ["/api/ready-check", "/api/feed-range-check"]) {
+            const response = await fetch(base + path, { cache: "no-store" });
+            const body = await response.text();
+            console.log(path, "HTTP", response.status, body.slice(0, 5000));
+            if (!response.ok) process.exitCode = 1;
+          }
+          NODE
