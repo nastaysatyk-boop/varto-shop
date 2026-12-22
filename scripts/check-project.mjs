@@ -41,7 +41,9 @@ assert.ok(app.includes("full.images"), "Product detail dialog does not render th
 assert.ok(worker.includes('url.pathname === "/api/product"'), "Worker product detail route is missing");
 assert.ok(worker.includes("json_extract(image, '$[0]') ELSE image END AS image"), "Catalog list query must fetch only the thumbnail image");
 assert.ok(worker.includes("image,description,vendor FROM products"), "Product detail query must retain full descriptions and galleries");
-assert.ok(app.includes("limit=24&category="), "Initial catalog page must load 24 lightweight products");
+assert.ok(app.includes("limit=24&categoryPath="), "Initial catalog page must load 24 lightweight products by supplier category path");
+assert.ok(worker.includes('url.pathname === "/api/categories"'), "Full supplier category tree endpoint is missing");
+assert.ok(app.includes('fetch("/api/categories"'), "Storefront must load categories dynamically from the supplier catalog");
 assert.ok(app.includes('fetch("/api/products?'), "Storefront catalog API call is missing");
 assert.ok(app.includes('fetch("/api/order"'), "Storefront order API call is missing");
 assert.ok(app.includes('signal:AbortSignal.timeout(30000)'), "Order submission must time out instead of hanging indefinitely");
