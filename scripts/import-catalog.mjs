@@ -231,19 +231,22 @@ async function main() {
     return;
   }
 
-  if (batchScanned > 0) {
-    const finalBatch = {
-      offset: batchOffset,
-      nextOffset: batchOffset + batchScanned,
-      products: batchProducts,
-      complete: true
-    };
-    queuedWrites = queuedWrites.then(async () => {
+  queuedWrites = queuedWrites.then(async () => {
+    if (batchScanned > 0) {
+      const finalBatch = {
+        offset: batchOffset,
+        nextOffset: batchOffset + batchScanned,
+        products: batchProducts,
+        complete: true
+      };
       await postBatch(finalBatch, syncToken, Boolean(syncToken));
       totalImported += finalBatch.products.length;
-    });
-    await queuedWrites;
-  }
+    } else {
+      // Finalize and run stale-stock cleanup even when the last full batch ended exactly at the feed boundary.
+      await postBatch({ offset: batchOffset, nextOffset: batchOffset, products: [], complete: true }, syncToken, Boolean(syncToken));
+    }
+  });
+  await queuedWrites;
   console.log("IMPORT COMPLETE. Feed offers:", offerIndex, "Products added/updated:", totalImported);
 }
 
