@@ -118,8 +118,22 @@ async function main() {
   console.log(startState.resumed ? "Resuming" : "Starting fresh", "from feed position:", startCursor, "Existing products:", ready.productCount);
   if (startState.restarted) console.log("Recovered empty interrupted import; restarting from feed position 0.");
 
-  const feed = await fetch(FEED_URL);
-  if (!feed.ok || !feed.body) throw new Error("Supplier feed HTTP " + feed.status);
+  // DROPS closes long full-feed connections after roughly 32 MB.
+  // Capture a stable byte-range validator, then read the XML in bounded pieces.
+  const probe = await fetch(FEED_URL, {
+    headers: { range: "bytes=0-0", "accept-encoding": "identity" },
+    cache: "no-store"
+  });
+  const contentRange = probe.headers.get("content-range") || "";
+  const rangeMatch = contentRange.match(/^bytes 0-0\/(\d+)$/);
+  const feedETag = probe.headers.get("etag") || "";
+  await probe.body?.cancel().catch(() => {});
+  if (probe.status !== 206 || !rangeMatch) {
+    throw new Error("Supplier feed does not provide a valid byte-range response: HTTP " + probe.status);
+  }
+  const feedBytes = Number(rangeMatch[1]);
+  if (!Number.isSafeInteger(feedBytes) || feedBytes < 2) throw new Error("Supplier feed size is invalid.");
+  console.log("Supplier feed size:", feedBytes, "bytes; byte-range mode enabled.");
 
   const parser = sax.createStream(false, { trim: false, normalize: false });
   const categories = {};
@@ -228,18 +242,68 @@ async function main() {
   });
 
   const decoder = new TextDecoder("utf-8");
+  const RANGE_BYTES = 8 * 1024 * 1024;
   try {
-    for await (const chunk of feed.body) {
-      parser.write(decoder.decode(chunk, { stream: true }));
-      // Backpressure: do not let queued database writes grow without bound while parsing.
+    // The origin inconsistently ignores a large range beginning at byte zero.
+    // Fetch byte zero alone, then all remaining ranges start at byte one.
+    let byteOffset = 0;
+    while (byteOffset < feedBytes) {
+      const rangeEnd = byteOffset === 0 ? 0 : Math.min(feedBytes - 1, byteOffset + RANGE_BYTES - 1);
+      const expectedLength = rangeEnd - byteOffset + 1;
+      let rangeBytes = null;
+      let lastRangeError = null;
+
+      for (let attempt = 1; attempt <= 3 && !rangeBytes; attempt++) {
+        try {
+          const headers = {
+            range: "bytes=" + byteOffset + "-" + rangeEnd,
+            "accept-encoding": "identity"
+          };
+          if (feedETag) headers["if-range"] = feedETag;
+          const response = await fetch(FEED_URL, {
+            headers,
+            cache: "no-store",
+            signal: AbortSignal.timeout(45000)
+          });
+          const receivedRange = response.headers.get("content-range") || "";
+          const match = receivedRange.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+          if (response.status !== 206 || !match ||
+              Number(match[1]) !== byteOffset ||
+              Number(match[2]) !== rangeEnd ||
+              Number(match[3]) !== feedBytes ||
+              (feedETag && response.headers.get("etag") && response.headers.get("etag") !== feedETag)) {
+            await response.body?.cancel().catch(() => {});
+            throw new Error("Unexpected supplier range response at byte " + byteOffset +
+              ": HTTP " + response.status + ", Content-Range " + receivedRange);
+          }
+          const received = new Uint8Array(await response.arrayBuffer());
+          if (received.byteLength !== expectedLength) {
+            throw new Error("Supplier range length mismatch at byte " + byteOffset +
+              ": expected " + expectedLength + ", received " + received.byteLength);
+          }
+          rangeBytes = received;
+        } catch (error) {
+          lastRangeError = error;
+          console.warn("Feed range retry", byteOffset, "-", rangeEnd, "attempt", attempt, String(error?.message || error));
+          if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 1200));
+        }
+      }
+
+      if (!rangeBytes) throw new Error("Could not download supplier feed range at byte " + byteOffset + ": " + String(lastRangeError?.message || lastRangeError));
+      parser.write(decoder.decode(rangeBytes, { stream: true }));
+      if (parseError) throw parseError;
+      // Backpressure: wait for all writes produced by this range before fetching another.
       await queuedWrites;
+      byteOffset = rangeEnd + 1;
+      if (byteOffset === 1 || byteOffset % (64 * 1024 * 1024) < RANGE_BYTES || byteOffset === feedBytes) {
+        console.log("Read supplier feed bytes:", byteOffset, "of", feedBytes, "offers:", offerIndex);
+      }
     }
     parser.write(decoder.decode());
     parser.end();
     if (parseError) throw parseError;
     await queuedWrites;
   } catch (error) {
-    await feed.body.cancel().catch(() => {});
     throw error;
   }
 
