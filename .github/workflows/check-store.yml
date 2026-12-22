@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check live Worker readiness
+      - name: Check live Worker readiness and storefront assets
         run: |
           node --input-type=module <<'NODE'
           const base = "https://divine-hat-e7ac.varto-shop.workers.dev";
@@ -24,4 +24,14 @@ jobs:
             console.log(path, "HTTP", response.status, body.slice(0, 5000));
             if (!response.ok) process.exitCode = 1;
           }
+          const home = await fetch(base + "/", { cache: "no-store" });
+          const html = await home.text();
+          console.log("/ homepage HTTP", home.status, JSON.stringify({
+            menu: html.includes('id="navToggle"'),
+            categorySearch: html.includes('id="categorySearch"'),
+            catalogIntro: html.includes('class="catalog-intro"')
+          }));
+          const cssResponse = await fetch(base + "/style.css", { cache: "no-store" });
+          const css = await cssResponse.text();
+          console.log("/style.css HTTP", cssResponse.status, "fourColumnMobile", /@media\s*\(max-width:\s*600px\)[\s\S]*?repeat\(4,minmax\(0,1fr\)\)/.test(css));
           NODE
