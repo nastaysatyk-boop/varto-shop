@@ -27,7 +27,7 @@ jobs:
             console.log(path, "HTTP", response.status, body.slice(0, 5000));
             if (!response.ok) process.exitCode = 1;
           }
-          const home = await fetch(base + "/", { cache: "no-store" });
+          const home = await fetch(base + "/?check=" + Date.now(), { cache: "no-store" });
           const html = await home.text();
           console.log("/ homepage HTTP", home.status, JSON.stringify({
             menu: html.includes('id="navToggle"'),
