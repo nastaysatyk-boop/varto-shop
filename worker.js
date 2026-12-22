@@ -64,6 +64,22 @@ function parseOffer(offer, categories) {
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
   return { id, name, price, stock, category: shopCategory(categoryPath, name), categoryName, categoryPath, image: picture, description: cleanDescription, vendor: xmlTag(offer, "vendor") };
 }
+async function cachedApiResponse(request, ttlSeconds, loader) {
+  const cache = caches.default;
+  const key = new Request(request.url, { method: "GET" });
+  try {
+    const cached = await cache.match(key);
+    if (cached) return cached;
+  } catch {}
+  const response = await loader();
+  if (!response.ok) return response;
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "public, max-age=" + ttlSeconds);
+  const cacheable = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  try { await cache.put(key, cacheable.clone()); } catch {}
+  return cacheable;
+}
+
 async function getCategories(env) {
   if (!env.DB) return Response.json({status:"error",message:"База каталогу не підключена."},{status:503});
   try {
@@ -544,8 +560,12 @@ export default {
       await env.DB.batch(statements);
       return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
     }
-    if (url.pathname === "/api/categories") return getCategories(env);
-    if (url.pathname === "/api/products") return getProducts(url, env);
+    if (url.pathname === "/api/categories" && request.method === "GET") {
+      return cachedApiResponse(request, 300, () => getCategories(env));
+    }
+    if (url.pathname === "/api/products" && request.method === "GET") {
+      return cachedApiResponse(request, 60, () => getProducts(url, env));
+    }
     if (url.pathname === "/api/product") return getProductDetail(url, env);
     if (url.pathname === "/api/catalog-import") {
       return Response.json({ status: "error", message: "Цей застарілий імпортер вимкнено. Використовуй потоковий імпорт через GitHub Actions." }, { status: 410, headers: { "cache-control": "no-store" } });
