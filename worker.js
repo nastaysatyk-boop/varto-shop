@@ -148,6 +148,78 @@ async function getProductDetail(url, env) {
     return Response.json({status:"ok",product:{...product,images,image:images[0]||""}},{headers:{"cache-control":"public, max-age=60"}});
   } catch(error) { return Response.json({status:"error",message:"Помилка читання товару: "+String(error?.message||error)},{status:500}); }
 }
+
+function xmlEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[ch]));
+}
+function productImages(value) {
+  try {
+    const parsed = JSON.parse(String(value || "[]"));
+    return Array.isArray(parsed) ? parsed.filter(x => typeof x === "string" && /^https:\/\//i.test(x)) : [];
+  } catch {
+    return /^https:\/\//i.test(String(value || "")) ? [String(value)] : [];
+  }
+}
+function productDescription(value, name) {
+  const clean = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim();
+  return (clean || ("Товар «" + name + "» в інтернет-магазині ВАРТО. Перед замовленням ми підтвердимо наявність і вартість.")).slice(0, 4500);
+}
+async function productFeedResponse(request, env) {
+  if (!env.DB) return new Response("Catalog database unavailable", {status:503});
+  const encoder = new TextEncoder();
+  let cursor = "";
+  let pending = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>';
+  const stream = new ReadableStream({
+    async pull(controller) {
+      try {
+        if (pending) { controller.enqueue(encoder.encode(pending)); pending = ""; return; }
+        const result = await env.DB.prepare("SELECT id,name,price,stock,image,description,vendor,category_path FROM products WHERE stock > 0 AND price > 0 AND id > ? ORDER BY id LIMIT 400").bind(cursor).all();
+        const rows = result.results || [];
+        if (!rows.length) { controller.enqueue(encoder.encode("</channel></rss>")); controller.close(); return; }
+        let chunk = "";
+        for (const p of rows) {
+          cursor = String(p.id);
+          const id = String(p.id);
+          const name = String(p.name || "").trim();
+          const price = Number(p.price);
+          const images = productImages(p.image);
+          if (!id || !name || !Number.isFinite(price) || price <= 0 || !images.length) continue;
+          const link = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(id);
+          const description = productDescription(p.description, name);
+          chunk += "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(description) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(images[0]) + "</g:image_link>";
+          for (const extra of images.slice(1,10)) chunk += "<g:additional_image_link>" + xmlEscape(extra) + "</g:additional_image_link>";
+          chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
+          if (String(p.vendor || "").trim()) chunk += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
+          if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
+          chunk += "</item>";
+        }
+        controller.enqueue(encoder.encode(chunk));
+      } catch (error) {
+        controller.error(error);
+      }
+    }
+  });
+  return new Response(stream, {headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}});
+}
+async function productLandingResponse(id, env) {
+  if (!env.DB) return new Response("Каталог тимчасово недоступний.", {status:503});
+  let p;
+  try {
+    p = await env.DB.prepare("SELECT id,name,price,stock,image,description,vendor,category_path FROM products WHERE id = ? AND stock > 0 LIMIT 1").bind(id).first();
+  } catch (error) {
+    return new Response("Не вдалося завантажити товар.", {status:503});
+  }
+  if (!p) return new Response("Товар не знайдено або його немає в наявності. <a href=\"/\">До магазину ВАРТО</a>", {status:404,headers:{"content-type":"text/html; charset=utf-8"}});
+  const name = String(p.name || "Товар ВАРТО");
+  const description = productDescription(p.description, name);
+  const images = productImages(p.image);
+  const image = images[0] || "";
+  const url = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(String(p.id));
+  const price = Number(p.price);
+  const schema = {"@context":"https://schema.org","@type":"Product","name":name,"description":description,"sku":String(p.id),"image":images,"brand":p.vendor?{"@type":"Brand","name":String(p.vendor)}:undefined,"offers":{"@type":"Offer","url":url,"priceCurrency":"UAH","price":price.toFixed(2),"availability":"https://schema.org/InStock","itemCondition":"https://schema.org/NewCondition"}};
+  const html = '<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+htmlEscape(name)+' — ВАРТО</title><meta name="description" content="'+htmlEscape(description.slice(0,300))+'"><link rel="canonical" href="'+htmlEscape(url)+'"><meta property="og:type" content="product"><meta property="og:title" content="'+htmlEscape(name)+'"><meta property="og:description" content="'+htmlEscape(description.slice(0,300))+'"><meta property="og:url" content="'+htmlEscape(url)+'">'+(image?'<meta property="og:image" content="'+htmlEscape(image)+'">':'')+'<script type="application/ld+json">'+JSON.stringify(schema).replace(/</g,"\\u003c")+'</script><style>body{font:16px system-ui,sans-serif;max-width:850px;margin:32px auto;padding:0 18px;color:#222}img{max-width:100%;max-height:520px;object-fit:contain}a{color:inherit}strong{font-size:1.5rem}</style></head><body><a href="/">← ВАРТО — інтернет-магазин</a><main><h1>'+htmlEscape(name)+'</h1>'+(image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(name)+'">':'')+'<p>'+htmlEscape(description)+'</p><p><strong>'+price.toLocaleString("uk-UA")+' грн</strong></p><p>В наявності</p><p><a href="/?product='+encodeURIComponent(String(p.id))+'">Переглянути та замовити на сайті ВАРТО</a></p></main></body></html>';
+  return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"public, max-age=900","x-content-type-options":"nosniff"}});
+}
 function htmlEscape(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
@@ -561,7 +633,7 @@ export default {
       await env.DB.batch(statements);
       return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
     }
-    if (url.pathname === "/api/categories" && request.method === "GET") {
+    if (url.pathname === "/merchant-feed.xml" && request.method === "GET") return productFeedResponse(request, env);\n    if (url.pathname.startsWith("/product/") && request.method === "GET") return productLandingResponse(decodeURIComponent(url.pathname.slice("/product/".length)), env);\n    if (url.pathname === "/api/categories" && request.method === "GET") {
       return cachedApiResponse(request, 300, () => getCategories(env));
     }
     if (url.pathname === "/api/products" && request.method === "GET") {
