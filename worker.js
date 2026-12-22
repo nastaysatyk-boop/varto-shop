@@ -385,7 +385,7 @@ export default {
         if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
         clean.push(item);
       }
-      if (data.complete === true && data.cleanup === true) {
+      if (data.complete === true && data.cleanup === true && clean.length === 0) {
         const importedRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE updated_at = ?").bind(syncToken).first();
         if (Number(importedRow?.count || 0) < 1) {
           return Response.json({status:"error",message:"У поточному запуску не збережено жодного валідного товару. Каталог не позначено завершеним і залишки не змінено."},{status:409});
