@@ -84,7 +84,7 @@ async function getCategories(env) {
     const categories = [...tree.entries()].map(([path,count]) => ({
       path, name:path.split(" / ").filter(Boolean).at(-1) || path, count
     })).sort((a,b)=>a.path.localeCompare(b.path,"uk"));
-    return Response.json({status:"ok",categories,total:categories.reduce((sum,item)=>sum+item.count,0)}, {headers:{"cache-control":"public, max-age":60}});
+    return Response.json({ status: "ok", categories, total: categories.reduce((sum, item) => sum + item.count, 0) }, { headers: { "cache-control": "public, max-age=60" } });
   } catch(error) {
     return Response.json({status:"error",message:"Не вдалося завантажити категорії: "+String(error?.message||error)},{status:500});
   }
