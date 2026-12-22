@@ -176,12 +176,8 @@ async function productFeedResponse(request, env) {
   const encoder = new TextEncoder();
   let cursor = "";
   let pending = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>\n';
-  let finished = false;
-  let pulling = false;
   const stream = new ReadableStream({
     async pull(controller) {
-      if (finished || pulling) return;
-      pulling = true;
       try {
         if (pending) {
           controller.enqueue(encoder.encode(pending));
@@ -191,7 +187,6 @@ async function productFeedResponse(request, env) {
         const result = await env.DB.prepare("SELECT id,name,price,stock,image,description,vendor,category_path FROM products WHERE stock > 0 AND price > 0 AND id > ? ORDER BY id LIMIT 400").bind(cursor).all();
         const rows = result.results || [];
         if (!rows.length) {
-          finished = true;
           controller.enqueue(encoder.encode("</channel></rss>\n"));
           controller.close();
           return;
@@ -215,10 +210,7 @@ async function productFeedResponse(request, env) {
         }
         if (chunk) controller.enqueue(encoder.encode(chunk));
       } catch (error) {
-        finished = true;
         controller.error(error);
-      } finally {
-        pulling = false;
       }
     }
   });
