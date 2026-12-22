@@ -20,3 +20,5 @@ jobs:
         run: node --check app.js
       - name: Check catalog importer syntax
         run: node --check scripts/import-catalog.mjs
+      - name: Check storefront and API integration
+        run: node scripts/check-project.mjs
