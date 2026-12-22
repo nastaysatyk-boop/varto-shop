@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/workflows/check-store.yml"
   workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
 permissions:
   contents: read
 jobs:
