@@ -47,8 +47,8 @@ function cleanOffer(raw, categories) {
   const name = String(raw.name_ua || raw.name || "").trim();
   const price = Number(String(raw.price || "").trim().replace(",", "."));
   const stock = Math.max(0, Number(String(raw.stock_quantity || "0").replace(/[^0-9.-]/g, "")) || 0);
-  const categoryPath = categories[String(raw.categoryid || raw.categoryId || "")] || "";
-  const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "";
+  const categoryPath = categories[String(raw.categoryid || raw.categoryId || "")] || "Без категорії";
+  const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "Без категорії";
   const baseDescription = String(raw.description_ua || raw.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   const params = Array.isArray(raw.params) ? raw.params.filter(p => p && p.name && p.value).map(p => p.name + ": " + p.value) : [];
   const description = [baseDescription, params.length ? "Характеристики:\n" + params.join("\n") : ""].filter(Boolean).join("\n\n");
