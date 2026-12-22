@@ -42,4 +42,4 @@ jobs:
           WORKER_URL: https://divine-hat-e7ac.varto-shop.workers.dev
         run: node scripts/import-catalog.mjs
 
-# Trigger catalog import after CATALOG_IMPORT_KEY was added to repository secrets.
+# Trigger catalog import after the Worker recovery fix is deployed.
