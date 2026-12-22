@@ -447,3 +447,5 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
+
+// VARTO_WORKER_RECOVERY_DEPLOY_TRIGGER_2026_12_22: ensure the recovery logic is redeployed.
