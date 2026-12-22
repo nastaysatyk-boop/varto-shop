@@ -66,13 +66,25 @@ function parseOffer(offer, categories) {
 async function getCategories(env) {
   if (!env.DB) return Response.json({status:"error",message:"База каталогу не підключена."},{status:503});
   try {
-    const result = await env.DB.prepare("SELECT category_path AS path, category_name AS name, COUNT(*) AS count FROM products WHERE stock > 0 GROUP BY category_path, category_name ORDER BY category_path COLLATE NOCASE").all();
-    const categories = (result.results || []).map(row => ({
-      path: String(row.path || "").trim() || "Без категорії",
-      name: String(row.name || "").trim() || "Без категорії",
-      count: Number(row.count || 0)
-    }));
-    return Response.json({status:"ok",categories,total:categories.reduce((sum,item)=>sum+item.count,0)}, {headers:{"cache-control":"public, max-age=60"}});
+    const result = await env.DB.prepare("SELECT COALESCE(NULLIF(category_path,''),'Без категорії') AS path, COALESCE(NULLIF(category_name,''),'Без категорії') AS name, COUNT(*) AS count FROM products WHERE stock > 0 GROUP BY COALESCE(NULLIF(category_path,''),'Без категорії'), COALESCE(NULLIF(category_name,''),'Без категорії')").all();
+    const tree = new Map();
+    for (const row of result.results || []) {
+      const path = String(row.path || "Без категорії").trim() || "Без категорії";
+      const count = Number(row.count || 0);
+      if (path === "Без категорії") {
+        tree.set(path, (tree.get(path) || 0) + count);
+        continue;
+      }
+      const parts = path.split(" / ").filter(Boolean);
+      for (let i = 1; i <= parts.length; i++) {
+        const parentPath = parts.slice(0, i).join(" / ");
+        tree.set(parentPath, (tree.get(parentPath) || 0) + count);
+      }
+    }
+    const categories = [...tree.entries()].map(([path,count]) => ({
+      path, name:path.split(" / ").filter(Boolean).at(-1) || path, count
+    })).sort((a,b)=>a.path.localeCompare(b.path,"uk"));
+    return Response.json({status:"ok",categories,total:categories.reduce((sum,item)=>sum+item.count,0)}, {headers:{"cache-control":"public, max-age":60}});
   } catch(error) {
     return Response.json({status:"error",message:"Не вдалося завантажити категорії: "+String(error?.message||error)},{status:500});
   }
@@ -87,8 +99,10 @@ async function getProducts(url, env) {
   try {
     let where = "stock > 0";
     const bindings = [];
-    if (categoryPath) {
-      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\')";
+    if (categoryPath === "Без категорії") {
+      where += " AND (category_path = '' OR category_path IS NULL)";
+    } else if (categoryPath) {
+      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\\\')";
       const escaped = categoryPath.replace(/[\\%_]/g, ch => "\\" + ch);
       bindings.push(categoryPath, escaped + " / %");
     } else if (category !== "all") {
