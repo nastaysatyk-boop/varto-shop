@@ -44,7 +44,7 @@ function renderCategoryNodes(nodes,level=0,query=""){
 function drawCats(){
  const q=categorySearch.toLocaleLowerCase("uk").trim();
  const tree=buildCategoryTree(supplierCategories);
- $("#categories").innerHTML=`<button class="cat all-cat ${chosen==="all"?"active":""}" data-cat="all" type="button">Усі товари <small>${supplierCategories.reduce((n,c)=>n+(Number(c.count)||0),0).toLocaleString("uk-UA")}</small></button>`+renderCategoryNodes(tree,0,q);
+ $("#categories").innerHTML=`<button class="cat all-cat ${chosen==="all"?"active":""}" data-cat="all" type="button">Усі товари <small>${supplierCategories.filter(c=>!String(c.path||"").includes(" / ")).reduce((n,c)=>n+(Number(c.count)||0),0).toLocaleString("uk-UA")}</small></button>`+renderCategoryNodes(tree,0,q);
 }
 async function loadCategories(){
  try{
