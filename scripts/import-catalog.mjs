@@ -3,7 +3,7 @@ import sax from "sax";
 const FEED_URL = "https://drops.in.ua/feed/235563f1cc070d84/all/prom.xml";
 const WORKER_URL = process.env.WORKER_URL || "https://divine-hat-e7ac.varto-shop.workers.dev";
 const KEY = process.env.CATALOG_IMPORT_KEY;
-const BATCH_SIZE = 50;
+const BATCH_SIZE = 5;
 
 if (!KEY) throw new Error("Missing CATALOG_IMPORT_KEY secret");
 
