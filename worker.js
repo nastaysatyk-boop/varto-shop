@@ -72,7 +72,7 @@ async function getProducts(url, env) {
   try {
     const where = category === "all" ? "stock > 0" : "stock > 0 AND category = ?";
     const searchClause = search ? " AND name LIKE ? ESCAPE '\\'" : "";
-    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, vendor FROM products WHERE " + where + searchClause + " ORDER BY name, id LIMIT ? OFFSET ?";
+    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, CASE WHEN json_valid(image) THEN json_extract(image, '$[0]') ELSE image END AS image, vendor FROM products WHERE " + where + searchClause + " ORDER BY name, id LIMIT ? OFFSET ?";
     const bindings = [];
     if (category !== "all") bindings.push(category);
     if (search) bindings.push("%" + search + "%");
