@@ -121,7 +121,7 @@ async function getProducts(url, env) {
     } else if (categoryPath) {
       // Prefix lookup uses the partial category-path index; escape supplier wildcard characters.
       const categoryPrefix = categoryPath.replace(/[\\%_]/g, ch => "\\" + ch) + " / %";
-      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\\\')";
+      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\')";
       bindings.push(categoryPath, categoryPrefix);
     } else if (category !== "all") {
       where += " AND category = ?";
