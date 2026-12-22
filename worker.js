@@ -102,9 +102,9 @@ async function getProducts(url, env) {
     if (categoryPath === "Без категорії") {
       where += " AND (category_path = '' OR category_path IS NULL)";
     } else if (categoryPath) {
-      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\')";
-      const escaped = categoryPath.replace(/[\\%_]/g, ch => "\\" + ch);
-      bindings.push(categoryPath, escaped + " / %");
+      // Avoid LIKE pattern limits and wildcard escaping for supplier category names.
+      where += " AND (category_path = ? OR instr(category_path, ? || ' / ') = 1)";
+      bindings.push(categoryPath, categoryPath);
     } else if (category !== "all") {
       where += " AND category = ?";
       bindings.push(category);
