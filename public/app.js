@@ -113,7 +113,7 @@ $("#orderForm").addEventListener("submit",async e=>{
  if(!externalOrderId){externalOrderId="VARTO-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));try{sessionStorage.setItem("varto_pending_order_id",externalOrderId)}catch{}}
  const sendOrder=async()=>{
   const data={...baseData,external_order_id:externalOrderId,items:cart.map(({id,name,price,qty})=>({id,name,price,qty})),total:cart.reduce((n,p)=>n+p.price*p.qty,0)};
-  const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+  const r=await fetch("/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(30000)});
   const j=await r.json();return {r,j};
  };
  try{
@@ -128,7 +128,7 @@ $("#orderForm").addEventListener("submit",async e=>{
   }
   if(!r.ok){const diagnostic=[j.error||"Не вдалося надіслати",j.dropsHttpStatus?`HTTP: ${j.dropsHttpStatus}`:"",j.dropsApiStatus?`Статус API: ${j.dropsApiStatus}`:"",j.dropsReason?`Причина DROPS: ${j.dropsReason}`:""].filter(Boolean).join("\n");throw Error(diagnostic)}
   if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="Замовлення № "+j.orderNumber+" отримано! Ми зв’яжемося з тобою для підтвердження. Постачальнику замовлення ще не відправлено.";try{sessionStorage.removeItem("varto_pending_order_id")}catch{}cart=[];drawCart();form.reset();
- }catch(err){$("#status").textContent=err.message}
+ }catch(err){const uncertain=err?.name==="AbortError"||err instanceof TypeError;$("#status").textContent=uncertain?"Не вдалося отримати відповідь від сервера. Замовлення могло вже надійти магазину. Не надсилай його повторно — зв’яжися з магазином і назви номер "+externalOrderId+".":err.message}
  finally{orderSubmitting=false;if(btn)btn.disabled=false}
 });
 drawCats();drawProducts();drawCart();loadProducts(true);
