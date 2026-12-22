@@ -7,14 +7,44 @@ try{const saved=JSON.parse(localStorage.getItem("varto_cart_v1")||"[]");if(Array
 const $=s=>document.querySelector(s);
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function safeImage(s){try{const u=new URL(String(s||""));return u.protocol==="https:"?u.href:""}catch{return ""}}
+function buildCategoryTree(items){
+ const root={name:"",path:"",count:0,children:[]};
+ for(const item of items){
+  const parts=String(item.path||"Без категорії").split(" / ");
+  let node=root,path="";
+  parts.forEach((part,index)=>{
+   path=path?path+" / "+part:part;
+   let child=node.children.find(x=>x.name===part);
+   if(!child){child={name:part,path,count:0,children:[]};node.children.push(child)}
+   child.count=Math.max(child.count,index===parts.length-1?Number(item.count)||0:child.count);
+   node=child;
+  });
+ }
+ const sum=n=>{n.count=n.children.reduce((s,c)=>s+sum(c),0)||n.count;return n.count};
+ root.children.forEach(sum);
+ return root.children;
+}
+const expandedCategories=new Set();
+function renderCategoryNodes(nodes,level=0,query=""){
+ return nodes.map(node=>{
+  const matches=!query||node.path.toLocaleLowerCase("uk").includes(query);
+  const childMatches=node.children.some(c=>c.path.toLocaleLowerCase("uk").includes(query)||c.children.some(g=>g.path.toLocaleLowerCase("uk").includes(query)));
+  if(query&&!matches&&!childMatches)return "";
+  const hasChildren=node.children.length>0;
+  const expanded=expandedCategories.has(node.path)||!!query;
+  return `<div class="category-node">
+   <div class="category-row">
+    ${hasChildren?`<button class="category-expand" type="button" data-expand="${esc(node.path)}" aria-expanded="${expanded}" aria-label="${expanded?"Згорнути":"Розгорнути"} ${esc(node.name)}">${expanded?"−":"+"}</button>`:"<span class=\"category-expand-placeholder\"></span>"}
+    <button class="cat ${chosenPath===node.path?"active":""}" type="button" data-category-path="${esc(node.path)}"><span>${esc(node.name)}</span><small>${node.count.toLocaleString("uk-UA")}</small></button>
+   </div>
+   ${hasChildren&&expanded?`<div class="category-children">${renderCategoryNodes(node.children,level+1,query)}</div>`:""}
+  </div>`;
+ }).join("");
+}
 function drawCats(){
- const q=categorySearch.toLocaleLowerCase("uk");
- const visible=supplierCategories.filter(c=>!q||c.path.toLocaleLowerCase("uk").includes(q));
- const allButton=`<button class="cat ${chosen==="all"?"active":""}" data-cat="all"><span>✳</span><b>Усі товари</b></button>`;
- const buttons=visible.map(c=>`<button class="cat ${chosenPath===c.path?"active":""}" data-category-path="${esc(c.path)}" title="${esc(c.path)}"><span>›</span><b>${esc(c.path)}</b><small>${c.count}</small></button>`).join("");
- $("#categories").innerHTML=allButton+buttons;
- $("#categorySearch").hidden=supplierCategories.length===0;
- if($("#categorySearch").value!==categorySearch)$("#categorySearch").value=categorySearch;
+ const q=categorySearch.toLocaleLowerCase("uk").trim();
+ const tree=buildCategoryTree(supplierCategories);
+ $("#categories").innerHTML=`<button class="cat all-cat ${chosen==="all"?"active":""}" data-cat="all" type="button">Усі товари <small>${supplierCategories.reduce((n,c)=>n+(Number(c.count)||0),0).toLocaleString("uk-UA")}</small></button>`+renderCategoryNodes(tree,0,q);
 }
 async function loadCategories(){
  try{
@@ -75,13 +105,16 @@ async function loadProducts(reset=false){
  }
 }
 function drawCart(){try{localStorage.setItem("varto_cart_v1",JSON.stringify(cart))}catch{}$("#count").textContent=cart.reduce((n,p)=>n+p.qty,0);$("#cartLines").innerHTML=cart.length?cart.map(p=>`<div class="cartline"><span>${esc(p.name)}<br>${p.price.toLocaleString("uk-UA")} грн × ${p.qty}<br><button data-qty="-1" data-id="${esc(p.id)}" aria-label="Зменшити кількість">−</button> <b>${p.qty}</b> <button data-qty="1" data-id="${esc(p.id)}" aria-label="Збільшити кількість" ${p.qty>=Math.min(p.stock,99)?"disabled":""}>+</button></span><span>${(p.price*p.qty).toLocaleString("uk-UA")} грн<br><button data-del="${esc(p.id)}">Видалити</button></span></div>`).join(""):"<p>Кошик поки порожній.</p>";$("#total").textContent=cart.reduce((n,p)=>n+p.price*p.qty,0).toLocaleString("uk-UA")+" грн";$("#checkout").disabled=!cart.length;$("#checkout").textContent=cart.length?"Оформити замовлення":"Кошик порожній"}
+function closeMenu(){const nav=$("#mainNav");nav.classList.remove("open");$("#navToggle").setAttribute("aria-expanded","false");$("#navToggle").setAttribute("aria-label","Відкрити меню")}
 function openCart(){$("#cart").classList.add("open");$("#shade").hidden=false}function closeCart(){$("#cart").classList.remove("open");$("#shade").hidden=true}
 $("#categories").addEventListener("click",e=>{
+ const expand=e.target.closest("[data-expand]");
+ if(expand){const path=expand.dataset.expand;expandedCategories.has(path)?expandedCategories.delete(path):expandedCategories.add(path);drawCats();return}
  const b=e.target.closest("[data-cat],[data-category-path]");
  if(!b)return;
  chosen=b.dataset.cat||"path";
  chosenPath=b.dataset.categoryPath||"";
- drawCats();loadProducts(true);
+ closeMenu();drawCats();loadProducts(true);$("#catalogTitle").scrollIntoView({behavior:"smooth",block:"start"});
 });
 $("#categorySearch").addEventListener("input",e=>{categorySearch=e.target.value;drawCats()});
 $("#productSearch").addEventListener("input",e=>{searchTerm=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadProducts(true),350)});
@@ -125,8 +158,8 @@ $("#loadMore").addEventListener("click",()=>loadProducts());
 // Наступна партія завантажується лише після натискання кнопки — це не створює зайвих запитів і не витрачає трафік.
 $("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;
 $("#detailClose").onclick=()=>$("#productDialog").close();$("#productDialog").addEventListener("close",()=>{detailGeneration++});$("#detailAdd").addEventListener("click",e=>{const p=products.find(x=>x.id===e.currentTarget.dataset.add);if(!p||p.stock<=0)return;const old=cart.find(x=>x.id===p.id);if(old){if(old.qty<Math.min(p.stock,99))old.qty++;else return}else{if(cart.length>=20)return;cart.push({...p,qty:1})}drawCart();$("#productDialog").close();openCart()});
-$("#navToggle").addEventListener("click",()=>{const nav=$("#mainNav"),open=nav.classList.toggle("open");$("#navToggle").setAttribute("aria-expanded",String(open));$("#navToggle").setAttribute("aria-label",open?"Закрити меню":"Відкрити меню")});
-$("#mainNav").addEventListener("click",e=>{if(e.target.closest("a")){$("#mainNav").classList.remove("open");$("#navToggle").setAttribute("aria-expanded","false");$("#navToggle").setAttribute("aria-label","Відкрити меню")}});$("#checkout").onclick=()=>{if(!cart.length)return;closeCart();$("#status").textContent="";$("#orderDialog").showModal()};$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
+$("#navToggle").addEventListener("click",()=>{const nav=$("#mainNav"),open=nav.classList.toggle("open");$("#navToggle").setAttribute("aria-expanded",String(open));$("#navToggle").setAttribute("aria-label",open?"Закрити меню":"Відкрити меню")});$("#menuClose").addEventListener("click",closeMenu);
+$("#mainNav").addEventListener("click",e=>{if(e.target.closest("a"))closeMenu()});$("#checkout").onclick=()=>{if(!cart.length)return;closeCart();$("#status").textContent="";$("#orderDialog").showModal()};$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
 let orderSubmitting=false;
 $("#orderForm").addEventListener("submit",async e=>{
  e.preventDefault();if(!cart.length||orderSubmitting)return;
