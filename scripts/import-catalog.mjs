@@ -106,7 +106,7 @@ async function main() {
   if (cursor > offers.length) throw new Error("Saved cursor " + cursor + " exceeds feed offer count " + offers.length + "; refusing to change cursor.");
 
   while (cursor < offers.length) {
-    const nextOffset = Math.min(cursor + 500, offers.length);
+    const nextOffset = Math.min(cursor + 50, offers.length);
     const products = [];
     for (let i = cursor; i < nextOffset; i++) {
       const product = cleanOffer(offers[i], categories);
