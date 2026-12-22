@@ -6,8 +6,8 @@ import { dirname, resolve } from "node:path";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = path => readFile(resolve(root, path), "utf8");
 const required = [
-  "index.html", "app.js", "style.css", "worker.js", "catalog-import.html",
-  "privacy.html", "returns.html", "wrangler.jsonc",
+  "public/index.html", "public/app.js", "public/style.css", "public/catalog-import.html",
+  "public/privacy.html", "public/returns.html", "worker.js", "wrangler.jsonc",
   "migrations/0001_create_catalog.sql", "migrations/0002_catalog_indexes.sql",
   "scripts/import-catalog.mjs"
 ];
@@ -16,9 +16,9 @@ for (const path of required) {
 }
 
 const [html, app, css, worker, importer, statusPage, privacy, returns] = await Promise.all([
-  read("index.html"), read("app.js"), read("style.css"), read("worker.js"),
-  read("scripts/import-catalog.mjs"), read("catalog-import.html"),
-  read("privacy.html"), read("returns.html")
+  read("public/index.html"), read("public/app.js"), read("public/style.css"), read("worker.js"),
+  read("scripts/import-catalog.mjs"), read("public/catalog-import.html"),
+  read("public/privacy.html"), read("public/returns.html")
 ]);
 
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
@@ -34,6 +34,9 @@ for (const path of ["privacy.html", "returns.html"]) {
   assert.ok(html.includes(path), `Storefront is missing a link to ${path}`);
 }
 assert.ok(css.includes("@media(max-width:700px)"), "Responsive mobile styles are missing");
+assert.ok(ids.includes("productDialog") && ids.includes("detailGallery") && ids.includes("detailDescription"), "Product detail dialog and gallery are missing");
+assert.ok(app.includes('$("#productDialog").showModal()'), "Product cards do not open the product detail dialog");
+assert.ok(app.includes("p.images?.length?p.images"), "Product detail dialog does not use the full photo gallery");
 assert.ok(app.includes('fetch("/api/products?'), "Storefront catalog API call is missing");
 assert.ok(app.includes('fetch("/api/order"'), "Storefront order API call is missing");
 assert.ok(worker.includes('url.pathname === "/api/products"'), "Worker products route is missing");
@@ -45,6 +48,8 @@ assert.ok(importer.includes('"x-catalog-import-key": KEY'), "Importer authorizat
 assert.ok(importer.includes('"/api/catalog-import-start"'), "Importer does not start or resume a sync run");
 assert.ok(importer.includes('"/api/catalog-import-batch"'), "Importer does not send catalog batches");
 assert.ok(importer.includes("raw.categoryid || raw.categoryId"), "XML categoryId normalization is missing");
+assert.ok(!worker.includes('String(p.description || "").slice(0,220)'), "Worker must not truncate product descriptions");
+assert.ok(!importer.includes(".slice(0, 220)"), "Importer must not truncate product descriptions");
 assert.ok(worker.includes("updated_at != ? AND stock > 0"), "Completed catalog sync does not hide stale stock");
 assert.ok(worker.includes("SELECT COUNT(*) AS count FROM products WHERE updated_at = ?"), "Final catalog cleanup must require at least one valid product from this sync run");
 assert.ok(importer.includes("products: [], complete: true }, syncToken, true"), "Resumed-at-end import must still run guarded stale-stock cleanup");
