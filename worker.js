@@ -356,7 +356,8 @@ async function createOrder(request, env) {
       return Response.json({ error: "Не вдалося надіслати замовлення в Telegram. Спробуй ще раз або зв’яжися з магазином." }, { status: 502 });
     }
   } catch {
-    return Response.json({ error: "Telegram тимчасово недоступний. Замовлення не прийняте — спробуй ще раз." }, { status: 502 });
+    // Telegram may have accepted the message before the connection failed. Keep the order claim locked to avoid a duplicate notification.
+    return Response.json({ error: "Не вдалося підтвердити доставку повідомлення в Telegram. Замовлення могло вже надійти магазину. Не надсилай його повторно; зв’яжися з магазином для перевірки." }, { status: 502 });
   }
   // Telegram accepted the message; a failed status write must not report the order as failed.
   try { await env.DB.prepare("UPDATE catalog_meta SET value = 'sent', updated_at = CURRENT_TIMESTAMP WHERE key = ?").bind(orderKey).run(); } catch {}
@@ -469,17 +470,7 @@ export default {
     }
     if (url.pathname === "/api/products") return getProducts(url, env);
     if (url.pathname === "/api/catalog-import") {
-      try {
-        return await importCatalogBatch(request, env, url);
-      } catch (error) {
-        return Response.json({
-          status: "error",
-          stage: "uncaught_import_route",
-          message: String(error?.message || error),
-          errorName: String(error?.name || "Error"),
-          details: String(error?.stack || "").slice(0, 1800)
-        }, { status: 500, headers: { "cache-control": "no-store" } });
-      }
+      return Response.json({ status: "error", message: "Цей застарілий імпортер вимкнено. Використовуй потоковий імпорт через GitHub Actions." }, { status: 410, headers: { "cache-control": "no-store" } });
     }
     if (url.pathname === "/api/order") return createOrder(request, env);
     return env.ASSETS.fetch(request);
