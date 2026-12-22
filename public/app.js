@@ -7,7 +7,7 @@ function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt
 function safeImage(s){try{const u=new URL(String(s||""));return u.protocol==="https:"?u.href:""}catch{return ""}}
 function drawCats(){$("#categories").innerHTML=cats.map(([id,ico,label])=>`<button class="cat ${chosen===id?"active":""}" data-cat="${id}"><span>${ico}</span><b>${label}</b></button>`).join("")}
 function productCard(p){
- return `<article class="product" data-product="${esc(p.id)}" tabindex="0" role="button" aria-label="Переглянути ${esc(p.name)}"><div class="visual">${safeImage(p.image)?`<img src="${esc(safeImage(p.image))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:"✳"}</div><h3>${esc(p.name)}</h3><p>${esc(p.description||p.categoryName||"")}</p><b>${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності: "+p.stock:"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></article>`;
+ return `<article class="product" data-product="${esc(p.id)}" tabindex="0" role="button" aria-label="Переглянути ${esc(p.name)}"><div class="visual">${safeImage(p.image)?`<img src="${esc(safeImage(p.image))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:"✳"}</div><div class="product-copy"><h3>${esc(p.name)}</h3><b class="product-price">${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності":"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></div></article>`;
 }
 function updateCatalogControls(){
  $("#catalogTitle").textContent=searchTerm?`Результати пошуку: ${searchTerm}`:chosen==="all"?"Товари":cats.find(c=>c[0]===chosen)[2];
