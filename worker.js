@@ -63,29 +63,48 @@ function parseOffer(offer, categories) {
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
   return { id, name, price, stock, category: shopCategory(categoryPath, name), categoryName, categoryPath, image: picture, description: cleanDescription, vendor: xmlTag(offer, "vendor") };
 }
+async function getCategories(env) {
+  if (!env.DB) return Response.json({status:"error",message:"База каталогу не підключена."},{status:503});
+  try {
+    const result = await env.DB.prepare("SELECT category_path AS path, category_name AS name, COUNT(*) AS count FROM products WHERE stock > 0 GROUP BY category_path, category_name ORDER BY category_path COLLATE NOCASE").all();
+    const categories = (result.results || []).map(row => ({
+      path: String(row.path || "").trim() || "Без категорії",
+      name: String(row.name || "").trim() || "Без категорії",
+      count: Number(row.count || 0)
+    }));
+    return Response.json({status:"ok",categories,total:categories.reduce((sum,item)=>sum+item.count,0)}, {headers:{"cache-control":"public, max-age=60"}});
+  } catch(error) {
+    return Response.json({status:"error",message:"Не вдалося завантажити категорії: "+String(error?.message||error)},{status:500});
+  }
+}
 async function getProducts(url, env) {
   if (!env.DB) return Response.json({ status: "error", message: "База каталогу не підключена." }, { status: 503 });
   const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
   const limit = Math.max(1, Math.min(48, Number(url.searchParams.get("limit")) || 24));
   const category = url.searchParams.get("category") || "all";
+  const categoryPath = String(url.searchParams.get("categoryPath") || "").trim().slice(0,500);
   const search = String(url.searchParams.get("q") || "").trim().slice(0, 100).replace(/[\\%_]/g, ch => "\\" + ch);
   try {
-    const where = category === "all" ? "stock > 0" : "stock > 0 AND category = ?";
-    const searchClause = search ? " AND name LIKE ? ESCAPE '\\'" : "";
-    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, CASE WHEN json_valid(image) THEN json_extract(image, '$[0]') ELSE image END AS image, vendor FROM products WHERE " + where + searchClause + " ORDER BY name, id LIMIT ? OFFSET ?";
+    let where = "stock > 0";
     const bindings = [];
-    if (category !== "all") bindings.push(category);
-    if (search) bindings.push("%" + search + "%");
+    if (categoryPath) {
+      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\')";
+      const escaped = categoryPath.replace(/[\\%_]/g, ch => "\\" + ch);
+      bindings.push(categoryPath, escaped + " / %");
+    } else if (category !== "all") {
+      where += " AND category = ?";
+      bindings.push(category);
+    }
+    if (search) { where += " AND name LIKE ? ESCAPE '\\'"; bindings.push("%" + search + "%"); }
+    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, CASE WHEN json_valid(image) THEN json_extract(image, '$[0]') ELSE image END AS image, vendor FROM products WHERE " + where + " ORDER BY name, id LIMIT ? OFFSET ?";
     bindings.push(limit, offset);
-    const query = env.DB.prepare(sql).bind(...bindings);
-    const result = await query.all();
+    const result = await env.DB.prepare(sql).bind(...bindings).all();
     const products = (result.results || []).map(product => { let image=""; try { const parsed=JSON.parse(product.image || "[]"); image=Array.isArray(parsed)?(parsed[0]||""):(product.image||""); } catch { image=product.image||""; } return {...product,image}; });
     return Response.json({ status: "ok", products, offset, nextOffset: offset + products.length, hasMore: products.length === limit, source: "d1" }, { headers: { "cache-control": "public, max-age=60" } });
   } catch (error) {
     return Response.json({ status: "error", message: "Помилка читання каталогу: " + String(error?.message || error) }, { status: 500 });
   }
 }
-
 async function getProductDetail(url, env) {
   if (!env.DB) return Response.json({status:"error",message:"База каталогу не підключена."},{status:503});
   const id = String(url.searchParams.get("id") || "").slice(0,100);
@@ -438,6 +457,7 @@ export default {
       await env.DB.batch(statements);
       return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
     }
+    if (url.pathname === "/api/categories") return getCategories(env);
     if (url.pathname === "/api/products") return getProducts(url, env);
     if (url.pathname === "/api/product") return getProductDetail(url, env);
     if (url.pathname === "/api/catalog-import") {
