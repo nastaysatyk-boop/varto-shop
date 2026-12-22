@@ -48,3 +48,5 @@ for await (const chunk of response.body) {
 }
 parser.end();
 console.log("DIAGNOSTIC", JSON.stringify({offersRead:count,categoriesSeen:categories}));
+
+// trigger safe feed diagnostics
