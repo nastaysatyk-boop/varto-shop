@@ -48,7 +48,7 @@ function buildCategoryPaths(categories, parents) {
   }
 }
 
-async function postBatch(batch) {
+async function postBatch(batch, syncToken, cleanup) {
   const response = await fetch(WORKER_URL + "/api/catalog-import-batch", {
     method: "POST",
     headers: { "content-type": "application/json", "x-catalog-import-key": KEY },
@@ -56,6 +56,8 @@ async function postBatch(batch) {
       offset: batch.offset,
       nextOffset: batch.nextOffset,
       complete: batch.complete,
+      syncToken,
+      cleanup,
       products: batch.products
     })
   });
@@ -75,9 +77,21 @@ async function main() {
   const ready = await readyRes.json();
   if (!ready.databaseReady) throw new Error("D1 database is not ready");
 
-  const startCursor = Number(ready.importCursor || 0);
+  const startResponse = await fetch(WORKER_URL + "/api/catalog-import-start", {
+    method: "POST",
+    headers: { "x-catalog-import-key": KEY, "cache-control": "no-store" }
+  });
+  const startText = await startResponse.text();
+  let startState;
+  try { startState = JSON.parse(startText); }
+  catch { throw new Error("Import start returned non-JSON HTTP " + startResponse.status + ": " + startText.slice(0, 400)); }
+  if (!startResponse.ok || startState.status !== "ok") {
+    throw new Error("Cannot start or resume catalog sync: " + JSON.stringify(startState));
+  }
+  const startCursor = Number(startState.cursor || 0);
+  const syncToken = String(startState.syncToken || "");
   if (!Number.isSafeInteger(startCursor) || startCursor < 0) throw new Error("Saved import cursor is invalid");
-  console.log("Starting from saved feed position:", startCursor, "Existing products:", ready.productCount);
+  console.log(startState.resumed ? "Resuming" : "Starting fresh", "from feed position:", startCursor, "Existing products:", ready.productCount);
 
   const feed = await fetch(FEED_URL);
   if (!feed.ok || !feed.body) throw new Error("Supplier feed HTTP " + feed.status);
@@ -101,7 +115,7 @@ async function main() {
 
   const enqueue = batch => {
     queuedWrites = queuedWrites.then(async () => {
-      await postBatch(batch);
+      await postBatch(batch, syncToken, false);
       totalImported += batch.products.length;
     });
   };
@@ -203,8 +217,13 @@ async function main() {
     const finalBatch = batchScanned > 0
       ? { offset: batchOffset, nextOffset: batchOffset + batchScanned, products: batchProducts, complete: true }
       : { ...pendingBatch, complete: true };
+    const productsInFinalSequence = (pendingBatch?.products.length || 0) + finalBatch.products.length;
     if (pendingBatch && batchScanned > 0) enqueue(pendingBatch);
-    enqueue(finalBatch);
+    queuedWrites = queuedWrites.then(async () => {
+      const cleanup = Boolean(syncToken && totalImported + productsInFinalSequence > 0);
+      await postBatch(finalBatch, syncToken, cleanup);
+      totalImported += finalBatch.products.length;
+    });
     await queuedWrites;
   }
   console.log("IMPORT COMPLETE. Feed offers:", offerIndex, "Products added/updated:", totalImported);
