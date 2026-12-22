@@ -150,7 +150,7 @@ async function main() {
     if (tag === "category") {
       currentCategory = {
         id: String(node.attributes.id || ""),
-        parent: String(node.attributes.parentid || node.attributes.parent_id || ""),
+        parent: String(node.attributes.parentId || node.attributes.parentid || node.attributes.parent_id || ""),
         text: ""
       };
     } else if (tag === "param" && currentOffer) {
