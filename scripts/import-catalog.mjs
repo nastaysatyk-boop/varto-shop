@@ -96,6 +96,8 @@ async function main() {
   let pendingBatch = null;
   let queuedWrites = Promise.resolve();
   let totalImported = 0;
+  let parseError = null;
+  parser.on("error", error => { parseError = error; });
 
   const enqueue = batch => {
     queuedWrites = queuedWrites.then(async () => {
@@ -181,6 +183,7 @@ async function main() {
     }
     parser.write(decoder.decode());
     parser.end();
+    if (parseError) throw parseError;
     await queuedWrites;
   } catch (error) {
     await feed.body.cancel().catch(() => {});
