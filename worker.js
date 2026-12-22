@@ -390,8 +390,8 @@ export default {
           id:String(p.id || "").slice(0,80), name:String(p.name || "").slice(0,500),
           price:Number(p.price), stock:Math.max(0,Math.floor(Number(p.stock)||0)),
           category:String(p.category || "daily").slice(0,40), categoryName:String(p.categoryName || "").slice(0,200),
-          categoryPath:String(p.categoryPath || "").slice(0,500), image:String(p.image || "").slice(0,2000),
-          description:String(p.description || "").slice(0,50000), vendor:String(p.vendor || "").slice(0,200)
+          categoryPath:String(p.categoryPath || "").slice(0,500), image:(() => { let urls=[]; try { const parsed=JSON.parse(String(p.image || "[]")); if(Array.isArray(parsed)) urls=parsed.filter(value => typeof value === "string" && /^https:\/\//i.test(value)); } catch {} let safe=[]; for (const url of urls) { const next=[...safe,url]; if(JSON.stringify(next).length>6000) break; safe=next; } return JSON.stringify(safe); })(),
+          description:String(p.description || "").slice(0,20000), vendor:String(p.vendor || "").slice(0,200)
         };
         if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
         clean.push(item);
