@@ -57,7 +57,7 @@ function parseOffer(offer, categories) {
   const categoryId = xmlTag(offer, "categoryId");
   const categoryPath = categories[categoryId] || "";
   const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "";
-  const picture = [...offer.matchAll(/<picture>([\s\S]*?)<\/picture>/gi)].map(m => xmlText(m[1]))[0] || "";
+  const picture = JSON.stringify([...new Set([...offer.matchAll(/<picture>([\s\S]*?)<\/picture>/gi)].map(m => xmlText(m[1])).filter(value => /^https:\/\//i.test(value)))]);
   const description = xmlTag(offer, "description_ua") || xmlTag(offer, "description");
   const cleanDescription = description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 220);
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
@@ -79,7 +79,7 @@ async function getProducts(url, env) {
     bindings.push(limit, offset);
     const query = env.DB.prepare(sql).bind(...bindings);
     const result = await query.all();
-    const products = result.results || [];
+    const products = (result.results || []).map(product => { let images=[]; try { const parsed=JSON.parse(product.image || "[]"); images=Array.isArray(parsed)?parsed:[]; } catch { if(product.image) images=[product.image]; } return {...product,images,image:images[0]||""}; });
     return Response.json({ status: "ok", products, offset, nextOffset: offset + products.length, hasMore: products.length === limit, source: "d1" }, { headers: { "cache-control": "public, max-age=60" } });
   } catch (error) {
     return Response.json({ status: "error", message: "Помилка читання каталогу: " + String(error?.message || error) }, { status: 500 });
