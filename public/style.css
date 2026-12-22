@@ -47,3 +47,31 @@
 .cat b{font-weight:600;overflow-wrap:anywhere}
 .cat small{font-size:10px;opacity:.75;flex:none}
 @media(max-width:600px){.categories{max-height:380px;gap:6px}.cat{padding:7px 8px;font-size:11px}.category-search input{width:100%}}
+
+/* Customer-friendly slide-out navigation and tidy category tree */
+.nav-toggle{display:flex;align-items:center;gap:7px;border:0;background:transparent;padding:8px 10px;color:var(--ink)}
+.nav-toggle span{font-size:24px;line-height:1}
+.nav-toggle small{font-size:11px}
+header{justify-content:flex-start;gap:22px}
+header #cartOpen{margin-left:auto}
+#mainNav{display:none;position:absolute;top:72px;left:0;width:min(390px,94vw);max-height:calc(100dvh - 72px);overflow:auto;background:#fff;border:1px solid var(--line);box-shadow:0 18px 45px #17231926;padding:18px;z-index:20;flex-direction:column;gap:10px}
+#mainNav.open{display:flex}
+.menu-top{display:flex;justify-content:space-between;align-items:center;padding:0 0 12px;border-bottom:1px solid var(--line);font-size:18px}
+.menu-top button{border:0;background:none;font-size:27px}
+.menu-link{display:block;padding:11px 10px;text-decoration:none;color:var(--ink);font-size:14px;border-radius:5px}
+.menu-link:hover{background:var(--cream)}
+.menu-section-title{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);padding:12px 10px 2px}
+#categorySearch{margin:0 0 6px;border-radius:5px}
+.categories{display:block;max-height:none;overflow:visible;padding:0;margin:0}
+.category-node{width:100%}
+.category-row{display:flex;align-items:center;gap:5px}
+.category-expand,.category-expand-placeholder{width:28px;height:34px;flex:none;display:grid;place-items:center;border:0;background:transparent;color:var(--muted);font-size:17px}
+.cat{flex:1;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px;padding:8px 10px;border:0;border-radius:5px;background:transparent;font-size:13px}
+.cat span{margin:0;font-size:13px;display:block}
+.cat small{font-size:11px;color:var(--muted)}
+.cat.active,.cat:hover{background:var(--green);color:white}
+.cat.active small,.cat:hover small{color:white}
+.category-children{margin-left:16px;padding-left:8px;border-left:1px solid var(--line)}
+.menu-bottom{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.catalog-intro{font-size:13px;color:var(--muted);margin:0 0 18px}
+@media(max-width:700px){header{gap:12px}#mainNav{top:72px;left:0;width:min(390px,96vw)}}
