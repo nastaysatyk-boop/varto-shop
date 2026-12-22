@@ -13,12 +13,18 @@
 
 <header>
 <a class="brand" href="#">ВАРТО<span>.</span></a>
-<button id="navToggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Відкрити меню">☰</button>
-<nav id="mainNav">
-<a href="#catalog">Каталог</a>
-<a href="#about">Про магазин</a>
-<a href="#delivery">Доставка</a>
-<a href="https://t.me/VartoOrders_bot" target="_blank" rel="noopener">Зв’язатися</a>
+<button id="navToggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Відкрити меню"><span>☰</span><small>Меню</small></button>
+<nav id="mainNav" aria-label="Головне меню">
+  <div class="menu-top"><strong>Меню магазину</strong><button id="menuClose" type="button" aria-label="Закрити меню">×</button></div>
+  <a class="menu-link" href="#catalog">Усі товари</a>
+  <div class="menu-section-title">Категорії товарів</div>
+  <input id="categorySearch" type="search" maxlength="120" placeholder="Знайти категорію…" aria-label="Пошук категорій">
+  <div id="categories" class="categories"></div>
+  <div class="menu-bottom">
+    <a class="menu-link" href="#about">Про магазин</a>
+    <a class="menu-link" href="#delivery">Доставка й оплата</a>
+    <a class="menu-link" href="https://t.me/VartoOrders_bot" target="_blank" rel="noopener">Зв’язатися з нами</a>
+  </div>
 </nav>
 <button id="cartOpen">Кошик <b id="count">0</b></button>
 </header>
@@ -41,8 +47,7 @@
 <section id="catalog" class="section">
 <small>ЗНАЙДИ СВОЄ</small>
 <h2>Категорії товарів</h2>
-<div class="category-search"><input id="categorySearch" type="search" maxlength="120" placeholder="Знайти категорію DROPS…" aria-label="Пошук категорій"><span>Усі категорії постачальника</span></div>
-<div id="categories" class="categories"></div>
+<p class="catalog-intro">Обери категорію в меню або скористайся пошуком товарів.</p>
 <h2 id="catalogTitle">Товари</h2>
 <div class="catalog-search"><input id="productSearch" type="search" maxlength="100" placeholder="Знайти товар за назвою…" aria-label="Пошук товарів за назвою"></div>
 <div id="products" class="products"></div>
