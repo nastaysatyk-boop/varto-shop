@@ -345,7 +345,14 @@ export default {
       ]);
       const status = statusRow?.value || "not_started";
       if (status === "in_progress") {
-        return Response.json({ status: "ok", cursor: Math.max(0, Number(cursorRow?.value) || 0), syncToken: tokenRow?.value || "", resumed: true }, { headers: { "cache-control": "no-store" } });
+        const cursor = Math.max(0, Number(cursorRow?.value) || 0);
+        let syncToken = String(tokenRow?.value || "");
+        // Recover interrupted imports whose status/cursor were saved but run token was lost.
+        if (!syncToken) {
+          syncToken = crypto.randomUUID();
+          await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_run_token',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(syncToken).run();
+        }
+        return Response.json({ status: "ok", cursor, syncToken, resumed: true }, { headers: { "cache-control": "no-store" } });
       }
       const syncToken = crypto.randomUUID();
       await env.DB.batch([
