@@ -349,23 +349,29 @@ export default {
       if (!env.DB || !env.CATALOG_IMPORT_KEY) return Response.json({status:"error",message:"Import is not configured."},{status:503});
       const supplied = request.headers.get("x-catalog-import-key") || "";
       if (supplied !== env.CATALOG_IMPORT_KEY) return Response.json({status:"error",message:"Доступ до імпорту заборонено."},{status:403});
+      if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return Response.json({status:"error",message:"Потрібен JSON-запит."},{status:415});
       const length = Number(request.headers.get("content-length") || 0);
       if (length > 180000) return Response.json({status:"error",message:"Партія завелика."},{status:413});
+      let rawBody;
+      try { rawBody = await request.text(); } catch { return Response.json({status:"error",message:"Не вдалося прочитати запит."},{status:400}); }
+      if (new TextEncoder().encode(rawBody).byteLength > 180000) return Response.json({status:"error",message:"Партія завелика."},{status:413});
       let data;
-      try { data = await request.json(); } catch { return Response.json({status:"error",message:"Некоректний JSON."},{status:400}); }
-      if (!data || !Array.isArray(data.products) || data.products.length > 50) return Response.json({status:"error",message:"Партія має містити до 50 товарів."},{status:400});
-      const offset = Math.max(0, Math.floor(Number(data.offset) || 0));
-      const nextOffset = Math.max(0, Math.floor(Number(data.nextOffset) || 0));
-      if (nextOffset <= offset || nextOffset - offset > 500) return Response.json({status:"error",message:"Некоректний курсор партії."},{status:400});
-      const [saved, tokenRow] = await Promise.all([
+      try { data = JSON.parse(rawBody); } catch { return Response.json({status:"error",message:"Некоректний JSON."},{status:400}); }
+      if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.products) || data.products.length > 50) return Response.json({status:"error",message:"Партія має містити до 50 товарів."},{status:400});
+      const offset = Number(data.offset);
+      const nextOffset = Number(data.nextOffset);
+      if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset - offset > 500) return Response.json({status:"error",message:"Некоректний курсор партії."},{status:400});
+      const [saved, tokenRow, statusRow] = await Promise.all([
         env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first(),
-        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_run_token").first()
+        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_run_token").first(),
+        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_status").first()
       ]);
       const current = Math.max(0, Number(saved?.value) || 0);
       const syncToken = String(data.syncToken || "");
       const activeToken = String(tokenRow?.value || "");
+      if (statusRow?.value !== "in_progress" || !activeToken) return Response.json({status:"error",message:"Немає активного запуску імпорту."},{status:409});
       if (offset !== current) return Response.json({status:"error",message:"Курсор змінився. Партію не записано.",currentCursor:current},{status:409});
-      if (syncToken !== activeToken) return Response.json({status:"error",message:"Токен поточного імпорту не збігається. Партію не записано."},{status:409});
+      if (!syncToken || syncToken !== activeToken) return Response.json({status:"error",message:"Токен поточного імпорту не збігається. Партію не записано."},{status:409});
       const clean = [];
       for (const p of data.products) {
         if (!p || typeof p !== "object") return Response.json({status:"error",message:"Некоректний товар у партії."},{status:400});
@@ -379,13 +385,9 @@ export default {
         if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
         clean.push(item);
       }
-      const statements = clean.map(p => syncToken
-        ? env.DB.prepare(
-            "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=excluded.updated_at"
-          ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor,syncToken)
-        : env.DB.prepare(
-            "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=CURRENT_TIMESTAMP"
-          ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor));
+      const statements = clean.map(p => env.DB.prepare(
+        "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=excluded.updated_at"
+      ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor,syncToken));
       statements.push(env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(String(nextOffset)));
       statements.push(env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(data.complete === true ? "complete" : "in_progress"));
       if (data.complete === true && syncToken && data.cleanup === true) {
