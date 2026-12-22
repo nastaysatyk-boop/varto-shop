@@ -1,4 +1,4 @@
-name: Check store readiness # progress probe 2
+name: Check store readiness # progress probe 3
 on:
   push:
     branches: [main]
