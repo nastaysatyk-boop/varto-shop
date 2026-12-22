@@ -59,7 +59,7 @@ function parseOffer(offer, categories) {
   const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "";
   const picture = JSON.stringify([...new Set([...offer.matchAll(/<picture>([\s\S]*?)<\/picture>/gi)].map(m => xmlText(m[1])).filter(value => /^https:\/\//i.test(value)))]);
   const description = xmlTag(offer, "description_ua") || xmlTag(offer, "description");
-  const cleanDescription = description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 220);
+  const cleanDescription = description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
   return { id, name, price, stock, category: shopCategory(categoryPath, name), categoryName, categoryPath, image: picture, description: cleanDescription, vendor: xmlTag(offer, "vendor") };
 }
@@ -380,7 +380,7 @@ export default {
           price:Number(p.price), stock:Math.max(0,Math.floor(Number(p.stock)||0)),
           category:String(p.category || "daily").slice(0,40), categoryName:String(p.categoryName || "").slice(0,200),
           categoryPath:String(p.categoryPath || "").slice(0,500), image:String(p.image || "").slice(0,2000),
-          description:String(p.description || "").slice(0,220), vendor:String(p.vendor || "").slice(0,200)
+          description:String(p.description || "").slice(0,50000), vendor:String(p.vendor || "").slice(0,200)
         };
         if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
         clean.push(item);
