@@ -3,7 +3,8 @@ import sax from "sax";
 const FEED_URL = "https://drops.in.ua/feed/235563f1cc070d84/all/prom.xml";
 const WORKER_URL = process.env.WORKER_URL || "https://divine-hat-e7ac.varto-shop.workers.dev";
 const KEY = process.env.CATALOG_IMPORT_KEY;
-const BATCH_SIZE = 5;
+const MAX_BATCH_PRODUCTS = 50;
+const MAX_BATCH_BYTES = 120000;
 
 if (!KEY) throw new Error("Missing CATALOG_IMPORT_KEY secret");
 
@@ -110,7 +111,6 @@ async function main() {
   let batchOffset = startCursor;
   let batchScanned = 0;
   let batchProducts = [];
-  let pendingBatch = null;
   let queuedWrites = Promise.resolve();
   let totalImported = 0;
   let parseError = null;
@@ -183,19 +183,22 @@ async function main() {
         const product = cleanOffer(currentOffer, categories);
         if (product) batchProducts.push(product);
         batchScanned++;
-        if (batchScanned === BATCH_SIZE) {
+        const batchBytes = new TextEncoder().encode(JSON.stringify(batchProducts)).byteLength;
+        if (batchProducts.length >= MAX_BATCH_PRODUCTS || batchBytes >= MAX_BATCH_BYTES) {
           const completed = {
             offset: batchOffset,
             nextOffset: batchOffset + batchScanned,
             products: batchProducts,
             complete: false
           };
-          if (pendingBatch) enqueue(pendingBatch);
-          pendingBatch = completed;
+          enqueue(completed);
           batchOffset = completed.nextOffset;
           batchScanned = 0;
           batchProducts = [];
         }
+      }
+      if (offerIndex % 1000 === 0) {
+        console.log("Scanned feed offers:", offerIndex, "of which after saved cursor:", Math.max(0, offerIndex - startCursor), "products queued:", totalImported);
       }
       currentOffer = null;
       activeField = null;
@@ -228,15 +231,15 @@ async function main() {
     return;
   }
 
-  if (batchScanned > 0 || pendingBatch) {
-    const finalBatch = batchScanned > 0
-      ? { offset: batchOffset, nextOffset: batchOffset + batchScanned, products: batchProducts, complete: true }
-      : { ...pendingBatch, complete: true };
-    const productsInFinalSequence = (pendingBatch?.products.length || 0) + finalBatch.products.length;
-    if (pendingBatch && batchScanned > 0) enqueue(pendingBatch);
+  if (batchScanned > 0) {
+    const finalBatch = {
+      offset: batchOffset,
+      nextOffset: batchOffset + batchScanned,
+      products: batchProducts,
+      complete: true
+    };
     queuedWrites = queuedWrites.then(async () => {
-      const cleanup = Boolean(syncToken);
-      await postBatch(finalBatch, syncToken, cleanup);
+      await postBatch(finalBatch, syncToken, Boolean(syncToken));
       totalImported += finalBatch.products.length;
     });
     await queuedWrites;
