@@ -7,6 +7,7 @@ on:
       - "public/index.html"
       - "public/style.css"
       - "public/app.js"
+      - "worker.js"
   workflow_dispatch:
   schedule:
     - cron: "*/5 * * * *"
