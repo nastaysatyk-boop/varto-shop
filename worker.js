@@ -72,20 +72,31 @@ async function getProducts(url, env) {
   try {
     const where = category === "all" ? "stock > 0" : "stock > 0 AND category = ?";
     const searchClause = search ? " AND name LIKE ? ESCAPE '\\'" : "";
-    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE " + where + searchClause + " ORDER BY name, id LIMIT ? OFFSET ?";
+    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, vendor FROM products WHERE " + where + searchClause + " ORDER BY name, id LIMIT ? OFFSET ?";
     const bindings = [];
     if (category !== "all") bindings.push(category);
     if (search) bindings.push("%" + search + "%");
     bindings.push(limit, offset);
     const query = env.DB.prepare(sql).bind(...bindings);
     const result = await query.all();
-    const products = (result.results || []).map(product => { let images=[]; try { const parsed=JSON.parse(product.image || "[]"); images=Array.isArray(parsed)?parsed:[]; } catch { if(product.image) images=[product.image]; } return {...product,images,image:images[0]||""}; });
+    const products = (result.results || []).map(product => { let image=""; try { const parsed=JSON.parse(product.image || "[]"); image=Array.isArray(parsed)?(parsed[0]||""):(product.image||""); } catch { image=product.image||""; } return {...product,image}; });
     return Response.json({ status: "ok", products, offset, nextOffset: offset + products.length, hasMore: products.length === limit, source: "d1" }, { headers: { "cache-control": "public, max-age=60" } });
   } catch (error) {
     return Response.json({ status: "error", message: "Помилка читання каталогу: " + String(error?.message || error) }, { status: 500 });
   }
 }
 
+async function getProductDetail(url, env) {
+  if (!env.DB) return Response.json({status:"error",message:"База каталогу не підключена."},{status:503});
+  const id = String(url.searchParams.get("id") || "").slice(0,100);
+  if (!id) return Response.json({status:"error",message:"Не вказано товар."},{status:400});
+  try {
+    const product = await env.DB.prepare("SELECT id,name,price,stock,category,category_name AS categoryName,category_path AS categoryPath,image,description,vendor FROM products WHERE id = ? AND stock > 0 LIMIT 1").bind(id).first();
+    if (!product) return Response.json({status:"error",message:"Товар не знайдено або його немає в наявності."},{status:404});
+    let images=[]; try { const parsed=JSON.parse(product.image||"[]"); images=Array.isArray(parsed)?parsed:[]; } catch { if(product.image) images=[product.image]; }
+    return Response.json({status:"ok",product:{...product,images,image:images[0]||""}},{headers:{"cache-control":"public, max-age=60"}});
+  } catch(error) { return Response.json({status:"error",message:"Помилка читання товару: "+String(error?.message||error)},{status:500}); }
+}
 function htmlEscape(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
@@ -406,6 +417,7 @@ export default {
       return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
     }
     if (url.pathname === "/api/products") return getProducts(url, env);
+    if (url.pathname === "/api/product") return getProductDetail(url, env);
     if (url.pathname === "/api/catalog-import") {
       return Response.json({ status: "error", message: "Цей застарілий імпортер вимкнено. Використовуй потоковий імпорт через GitHub Actions." }, { status: 410, headers: { "cache-control": "no-store" } });
     }
