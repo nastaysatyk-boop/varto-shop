@@ -77,6 +77,10 @@ jobs:
             }
           }
 
+          const rangeProbe = await fetch(base + "/api/feed-range-check", { cache: "no-store" });
+          const rangeData = await rangeProbe.json();
+          console.log("FEED_RANGE_CHECK", rangeProbe.status, JSON.stringify(rangeData));
+          if (!rangeProbe.ok || rangeData.status !== 206) process.exitCode = 1;
           const livePriceProbe = await fetch(base + "/api/order", {
             method: "POST",
             headers: { "content-type": "application/json" },
