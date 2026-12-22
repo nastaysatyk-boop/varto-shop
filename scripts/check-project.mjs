@@ -67,6 +67,8 @@ assert.ok(worker.includes("supplierApiCallsEnabled: false"), "Manual supplier-or
 assert.ok(worker.includes("new TextEncoder().encode(rawBody).byteLength > 32768"), "Order request body size limit is missing");
 assert.ok(worker.includes('new TextEncoder().encode(rawBody).byteLength > 180000'), "Catalog batch body size limit is missing");
 assert.ok(importer.includes("BATCH_SIZE = 5"), "Catalog batches must be small enough for full photo galleries and descriptions");
+assert.ok(importer.includes('tag === "param" && currentOffer'), "Supplier product characteristics must be parsed from named XML params");
+assert.ok(importer.includes('"Характеристики:\\n" + params.join("\\n")'), "Supplier product characteristics must be included in product details");
 assert.ok(worker.includes("JSON.stringify(safe)"), "Catalog image URLs must be stored as valid JSON without truncating the JSON string");
 assert.ok(worker.includes('statusRow?.value !== "in_progress" || !activeToken'), "Catalog batches must require an active import run");
 assert.ok(worker.includes('!syncToken || syncToken !== activeToken'), "Catalog batches must require the active sync token");
