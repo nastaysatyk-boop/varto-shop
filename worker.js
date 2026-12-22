@@ -360,7 +360,7 @@ export default {
       if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.products) || data.products.length > 50) return Response.json({status:"error",message:"Партія має містити до 50 товарів."},{status:400});
       const offset = Number(data.offset);
       const nextOffset = Number(data.nextOffset);
-      if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset - offset > 500) return Response.json({status:"error",message:"Некоректний курсор партії."},{status:400});
+      if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(nextOffset) || nextOffset < offset || (nextOffset === offset && !(data.complete === true && data.products.length === 0)) || nextOffset - offset > 500) return Response.json({status:"error",message:"Некоректний курсор партії."},{status:400});
       const [saved, tokenRow, statusRow] = await Promise.all([
         env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first(),
         env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_run_token").first(),
