@@ -49,6 +49,11 @@ assert.ok(worker.includes("import_run_token"), "Resumable sync token persistence
 assert.ok(statusPage.includes("/api/ready-check"), "Catalog status page does not check Worker readiness");
 assert.ok(!statusPage.includes("/api/catalog-import?"), "Status page still calls the retired Worker importer");
 assert.ok(worker.includes("supplierApiCallsEnabled: false"), "Manual supplier-order mode must remain disabled");
+assert.ok(worker.includes("new TextEncoder().encode(rawBody).byteLength > 32768"), "Order request body size limit is missing");
+assert.ok(worker.includes("Не надсилай його повторно"), "Ambiguous Telegram delivery must prevent duplicate order submissions");
+assert.ok(app.includes("Math.min(p.stock,99)"), "Per-product order quantity limit is missing");
+assert.ok(app.includes("cart.length>=20"), "Maximum distinct order items limit is missing");
+assert.ok(worker.includes("checks.catalogReady = databaseReady && productCount > 0 && importStatus === \"complete\""), "Store readiness must require a completed catalog");
 assert.ok(privacy.includes("@VartoOrders_bot"), "Privacy page must show the store contact");
 assert.ok(returns.includes("@VartoOrders_bot"), "Returns page must show the store contact");
 
