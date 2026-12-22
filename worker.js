@@ -150,27 +150,32 @@ async function getProductDetail(url, env) {
 }
 
 function xmlEscape(value) {
-  // XML 1.0 forbids most control characters and unpaired surrogate code points.
-  const safe = String(value ?? "").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uD800-\\uDFFF]/g, "");
+  const safe = Array.from(String(value ?? "")).filter(ch => {
+    const cp = ch.codePointAt(0);
+    return cp === 0x09 || cp === 0x0A || cp === 0x0D ||
+      (cp >= 0x20 && cp <= 0xD7FF) ||
+      (cp >= 0xE000 && cp <= 0xFFFD) ||
+      (cp >= 0x10000 && cp <= 0x10FFFF);
+  }).join("");
   return safe.replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[ch]));
 }
 function productImages(value) {
   try {
     const parsed = JSON.parse(String(value || "[]"));
-    return Array.isArray(parsed) ? parsed.filter(x => typeof x === "string" && /^https:\\/\\//i.test(x)) : [];
+    return Array.isArray(parsed) ? parsed.filter(x => typeof x === "string" && /^https:\/\//i.test(x)) : [];
   } catch {
-    return /^https:\\/\\//i.test(String(value || "")) ? [String(value)] : [];
+    return /^https:\/\//i.test(String(value || "")) ? [String(value)] : [];
   }
 }
 function productDescription(value, name) {
-  const clean = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\\s+/g, " ").trim();
+  const clean = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim();
   return (clean || ("Товар «" + name + "» в інтернет-магазині ВАРТО. Перед замовленням ми підтвердимо наявність і вартість.")).slice(0, 4500);
 }
 async function productFeedResponse(request, env) {
   if (!env.DB) return new Response("Catalog database unavailable", {status:503});
   const encoder = new TextEncoder();
   let cursor = "";
-  let pending = '<?xml version="1.0" encoding="UTF-8"?>\\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>\\n';
+  let pending = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>\n';
   let finished = false;
   let pulling = false;
   const stream = new ReadableStream({
@@ -187,7 +192,7 @@ async function productFeedResponse(request, env) {
         const rows = result.results || [];
         if (!rows.length) {
           finished = true;
-          controller.enqueue(encoder.encode("</channel></rss>\\n"));
+          controller.enqueue(encoder.encode("</channel></rss>\n"));
           controller.close();
           return;
         }
@@ -206,7 +211,7 @@ async function productFeedResponse(request, env) {
           chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
           if (String(p.vendor || "").trim()) chunk += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
           if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
-          chunk += "</item>\\n";
+          chunk += "</item>\n";
         }
         if (chunk) controller.enqueue(encoder.encode(chunk));
       } catch (error) {
