@@ -77,6 +77,29 @@ jobs:
             }
           }
 
+          const livePriceProbe = await fetch(base + "/api/order", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              name: "Тест Покупець",
+              phone: "+380000000000",
+              delivery_service: "np",
+              city: "Львів",
+              warehouse: "Тестове відділення",
+              privacy_consent: true,
+              external_order_id: "VARTO-QA-CHECK-20261222",
+              items: [{ id: "123-13274", price: 1, qty: 1 }]
+            })
+          });
+          const livePriceData = await livePriceProbe.json();
+          const livePriceLookupWorks = livePriceProbe.status === 409 && Array.isArray(livePriceData.priceChanges) && livePriceData.priceChanges.length === 1;
+          console.log("LIVE_ORDER_STOCK_CHECK", livePriceProbe.status, JSON.stringify({
+            lookupWorked: livePriceLookupWorks,
+            changedPriceReturned: livePriceData.priceChanges?.[0]?.newPrice || null,
+            noOrderSent: livePriceProbe.status === 409
+          }));
+          if (!livePriceLookupWorks) process.exitCode = 1;
+
           const orderProbe = await fetch(base + "/api/order", {
             method: "POST",
             headers: { "content-type": "application/json" },
