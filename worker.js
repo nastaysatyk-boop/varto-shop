@@ -345,8 +345,23 @@ export default {
       ]);
       const status = statusRow?.value || "not_started";
       if (status === "in_progress") {
-        const cursor = Math.max(0, Number(cursorRow?.value) || 0);
+        let cursor = Math.max(0, Number(cursorRow?.value) || 0);
         let syncToken = String(tokenRow?.value || "");
+        // If a previous run advanced the cursor without saving any valid products,
+        // restart from zero with a fresh token. This prevents a false completion
+        // and ensures stale-stock cleanup only follows a genuinely populated sync.
+        if (syncToken) {
+          const savedCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE updated_at = ?").bind(syncToken).first();
+          if (cursor > 0 && Number(savedCount?.count || 0) === 0) {
+            cursor = 0;
+            syncToken = crypto.randomUUID();
+            await env.DB.batch([
+              env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor','0',CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value='0',updated_at=CURRENT_TIMESTAMP"),
+              env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_run_token',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(syncToken)
+            ]);
+            return Response.json({ status: "ok", cursor, syncToken, resumed: false, restarted: true }, { headers: { "cache-control": "no-store" } });
+          }
+        }
         // Recover interrupted imports whose status/cursor were saved but run token was lost.
         if (!syncToken) {
           syncToken = crypto.randomUUID();
