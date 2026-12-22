@@ -100,6 +100,8 @@ for (const start of [0, 1, 30 * 1024 * 1024]) {
     contentRange: ranged.headers.get("content-range"),
     contentEncoding: ranged.headers.get("content-encoding"),
     contentLength: ranged.headers.get("content-length"),
+    etag: ranged.headers.get("etag"),
+    lastModified: ranged.headers.get("last-modified"),
     firstChunkBytes: firstChunk.byteLength,
     firstBytes: Array.from(firstChunk.slice(0,12))
   }));
