@@ -28,7 +28,7 @@ parser.on("opentag", node => {
   const tag = String(node.name).toLowerCase();
   if (tag === "category") {
     categories++;
-    if (categorySamples.length < 8) categorySamples.push({ id: node.attributes.id || "", parent: node.attributes.parentId || node.attributes.parentid || node.attributes.parent_id || "" });
+    if (categorySamples.length < 8) categorySamples.push({ attrs: node.attributes, textTag: node.name });
     return;
   }
   if (tag === "offer") { offer = { _attributes: node.attributes }; return; }
@@ -46,7 +46,7 @@ parser.on("closetag", name => {
     count++;
     if (count <= 5) {
       console.log("OFFER_SAMPLE", count, JSON.stringify({
-        id: offer._attributes?.id || "",
+        attrs: offer._attributes,
         keys: Object.keys(offer).filter(k => k !== "_attributes"),
         name: offer.name,
         name_ua: offer.name_ua,
