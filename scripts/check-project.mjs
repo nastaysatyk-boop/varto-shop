@@ -37,6 +37,7 @@ assert.ok(css.includes("@media(max-width:700px)"), "Responsive mobile styles are
 assert.ok(app.includes('fetch("/api/products?'), "Storefront catalog API call is missing");
 assert.ok(app.includes('fetch("/api/order"'), "Storefront order API call is missing");
 assert.ok(worker.includes('url.pathname === "/api/products"'), "Worker products route is missing");
+assert.ok(worker.includes("ORDER BY name, id LIMIT ? OFFSET ?"), "Catalog pagination must use a deterministic tie-breaker");
 assert.ok(worker.includes('url.pathname === "/api/order"'), "Worker order route is missing");
 assert.ok(worker.includes('url.pathname === "/api/catalog-import-start"'), "Protected import-start route is missing");
 assert.ok(worker.includes('url.pathname === "/api/catalog-import-batch"'), "Protected import-batch route is missing");
