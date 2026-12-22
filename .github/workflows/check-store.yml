@@ -86,7 +86,7 @@ jobs:
 
           const cssResponse = await fetch(base + "/style.css", { cache: "no-store" });
           const css = await cssResponse.text();
-          const fourColumns = /@media\\s*\\(max-width:\\s*600px\\)[\\s\\S]*?repeat\\(4,minmax\\(0,1fr\\)\\)/.test(css);
+          const fourColumns = /@media\s*\(max-width:\s*600px\)[\s\S]*?repeat\(4,minmax\(0,1fr\)\)/.test(css);
           console.log("MOBILE_GRID", cssResponse.status, "fourColumns", fourColumns);
           if (!cssResponse.ok || !fourColumns) process.exitCode = 1;
           NODE
