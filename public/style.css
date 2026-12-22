@@ -25,3 +25,13 @@
 @media(max-width:900px){.products{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.product .visual{height:165px}}
 @media(max-width:600px){.products{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.product .visual{height:135px;padding:7px}.product-copy{padding:9px}.product h3{font-size:13px;min-height:36px}.product-price{font-size:14px}.product button{font-size:12px;padding:9px 4px}.product-dialog{padding:14px;max-height:94dvh}.detail-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.detail-gallery img{height:150px;padding:5px}.detail-buy{bottom:-14px}}
 @media(max-width:360px){.products{gap:7px}.product .visual{height:115px}.product-copy{padding:7px}}
+
+/* VARTO: four compact products in every catalog row, including phones */
+.products{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
+.product{min-width:0;padding:7px;overflow:hidden}
+.product .visual{height:clamp(64px,18vw,150px);padding:4px}
+.product-copy{min-width:0;padding:6px 2px}
+.product h3{font:clamp(9px,2.5vw,14px)/1.25 Arial,sans-serif;min-height:2.5em;overflow-wrap:anywhere;margin:5px 0}
+.product-price{font-size:clamp(10px,2.8vw,15px)}
+.product button{width:100%;font-size:clamp(8px,2.2vw,12px);padding:7px 2px}
+@media(max-width:600px){.products{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.product{padding:5px}.product .visual{height:clamp(62px,19vw,100px)}.product-copy{padding:5px 1px}.product h3{font-size:10px;min-height:3.75em}.product button{font-size:9px;padding:6px 1px}}
