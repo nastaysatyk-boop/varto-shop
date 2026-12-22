@@ -40,7 +40,7 @@ async function loadProducts(reset=false){
  const controller=new AbortController();
  requestController=controller;loading=true;if(products.length)updateCatalogControls();else drawProducts();
  try{
-  const r=await fetch("/api/products?offset="+nextOffset+"&limit=12&category="+encodeURIComponent(chosen)+"&q="+encodeURIComponent(searchTerm),{signal:controller.signal});
+  const r=await fetch("/api/products?offset="+nextOffset+"&limit=24&category="+encodeURIComponent(chosen)+"&q="+encodeURIComponent(searchTerm),{signal:controller.signal});
   const data=await r.json();if(!r.ok||data.status!=="ok")throw Error(data.message||"Не вдалося завантажити каталог");
   if(generation!==requestGeneration)return;
   products.push(...data.products);nextOffset=data.nextOffset;hasMore=data.hasMore;loadError="";
@@ -59,7 +59,36 @@ function drawCart(){try{localStorage.setItem("varto_cart_v1",JSON.stringify(cart
 function openCart(){$("#cart").classList.add("open");$("#shade").hidden=false}function closeCart(){$("#cart").classList.remove("open");$("#shade").hidden=true}
 $("#categories").addEventListener("click",e=>{const b=e.target.closest("[data-cat]");if(b){chosen=b.dataset.cat;drawCats();loadProducts(true)}});
 $("#productSearch").addEventListener("input",e=>{searchTerm=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadProducts(true),350)});
-function openProduct(p){if(!p)return;const images=p.images?.length?p.images:[p.image].filter(Boolean);$("#detailTitle").textContent=p.name;$("#detailPrice").textContent=p.price.toLocaleString("uk-UA")+" грн";$("#detailDescription").textContent=p.description||"Опис товару не надано постачальником.";$("#detailStock").textContent=p.stock>0?"В наявності: "+p.stock:"Немає в наявності";$("#detailGallery").innerHTML=images.length?images.map((src,i)=>'<img src="'+esc(safeImage(src))+'" alt="'+esc(p.name)+' — фото '+(i+1)+'" loading="lazy">').join(""):"<div class='detail-no-image'>Фото відсутні</div>";$("#detailAdd").dataset.add=p.id;$("#detailAdd").disabled=p.stock<=0;$("#productDialog").showModal()}
+async function openProduct(p){
+ if(!p)return;
+ const dialog=$("#productDialog");
+ $("#detailTitle").textContent=p.name;
+ $("#detailPrice").textContent=p.price.toLocaleString("uk-UA")+" грн";
+ $("#detailDescription").textContent="Завантажуємо повний опис…";
+ $("#detailStock").textContent="Завантажуємо фото…";
+ $("#detailGallery").innerHTML="<div class=\"detail-no-image\">Завантажуємо фотографії…</div>";
+ $("#detailAdd").dataset.add=p.id; $("#detailAdd").disabled=true;
+ if(!dialog.open)dialog.showModal();
+ try {
+  const response=await fetch("/api/product?id="+encodeURIComponent(p.id),{cache:"no-store"});
+  const result=await response.json();
+  if(!response.ok||result.status!=="ok")throw new Error(result.message||"Не вдалося завантажити товар");
+  const full=result.product;
+  const images=Array.isArray(full.images)?full.images:[full.image].filter(Boolean);
+  $("#detailTitle").textContent=full.name;
+  $("#detailPrice").textContent=Number(full.price).toLocaleString("uk-UA")+" грн";
+  $("#detailDescription").textContent=full.description||"Постачальник не надав опису товару.";
+  $("#detailStock").textContent=full.stock>0?"В наявності: "+full.stock:"Немає в наявності";
+  $("#detailGallery").innerHTML=images.length?images.map((src,i)=>"<img src=\""+esc(safeImage(src))+"\" alt=\""+esc(full.name)+" — фото "+(i+1)+"\" loading=\"lazy\" decoding=\"async\">").join(""):"<div class=\"detail-no-image\">Фото відсутні у фіді постачальника</div>";
+  $("#detailAdd").dataset.add=full.id;
+  $("#detailAdd").disabled=!(full.stock>0);
+  const cached=products.find(item=>item.id===full.id); if(cached)Object.assign(cached,full);
+ } catch(error) {
+  $("#detailDescription").textContent=String(error?.message||"Не вдалося завантажити опис");
+  $("#detailStock").textContent="Помилка завантаження";
+  $("#detailGallery").innerHTML="<div class=\"detail-no-image\">Не вдалося завантажити фотографії. Закрий картку й відкрий товар повторно.</div>";
+ }
+}
 $("#products").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[data-product]")){e.preventDefault();openProduct(products.find(p=>p.id===e.target.dataset.product))}});
 $("#products").addEventListener("click",e=>{const card=e.target.closest("[data-product]");if(card&&!e.target.closest("[data-add]")){openProduct(products.find(p=>p.id===card.dataset.product));return}const retry=e.target.closest("[data-retry]");if(retry){loadProducts(true);return}const b=e.target.closest("[data-add]");if(!b)return;const p=products.find(x=>x.id===b.dataset.add);if(!p||p.stock<=0)return;const old=cart.find(x=>x.id===p.id);if(old){if(old.qty<Math.min(p.stock,99))old.qty++;else{alert("Для одного товару можна замовити не більше 99 одиниць.");return}}else{if(cart.length>=20){alert("В одному замовленні можна додати не більше 20 різних товарів.");return}cart.push({...p,qty:1})}drawCart();openCart()});
 $("#cartLines").addEventListener("click",e=>{const del=e.target.closest("[data-del]");if(del){cart=cart.filter(x=>x.id!==del.dataset.del);drawCart();return}const qty=e.target.closest("[data-qty]");if(qty){const item=cart.find(x=>x.id===qty.dataset.id);if(!item)return;item.qty=Math.max(0,Math.min(item.stock,99,item.qty+Number(qty.dataset.qty)));if(item.qty===0)cart=cart.filter(x=>x.id!==item.id);drawCart()}});
