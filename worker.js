@@ -319,6 +319,27 @@ export default {
         return Response.json({ status: "error", message: String(error?.message || error) }, { status: 502 });
       }
     }
+    if (url.pathname === "/api/catalog-import-start") {
+      if (request.method !== "POST") return Response.json({ status: "error", message: "Method not allowed." }, { status: 405 });
+      if (!env.DB || !env.CATALOG_IMPORT_KEY) return Response.json({ status: "error", message: "Import is not configured." }, { status: 503 });
+      if ((request.headers.get("x-catalog-import-key") || "") !== env.CATALOG_IMPORT_KEY) return Response.json({ status: "error", message: "Доступ до імпорту заборонено." }, { status: 403 });
+      const [statusRow, cursorRow, tokenRow] = await Promise.all([
+        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_status").first(),
+        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first(),
+        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_run_token").first()
+      ]);
+      const status = statusRow?.value || "not_started";
+      if (status === "in_progress") {
+        return Response.json({ status: "ok", cursor: Math.max(0, Number(cursorRow?.value) || 0), syncToken: tokenRow?.value || "", resumed: true }, { headers: { "cache-control": "no-store" } });
+      }
+      const syncToken = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor','0',CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value='0',updated_at=CURRENT_TIMESTAMP"),
+        env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status','in_progress',CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value='in_progress',updated_at=CURRENT_TIMESTAMP"),
+        env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_run_token',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(syncToken)
+      ]);
+      return Response.json({ status: "ok", cursor: 0, syncToken, resumed: false }, { headers: { "cache-control": "no-store" } });
+    }
     if (url.pathname === "/api/catalog-import-batch") {
       if (request.method !== "POST") return Response.json({status:"error",message:"Method not allowed."},{status:405});
       if (!env.DB || !env.CATALOG_IMPORT_KEY) return Response.json({status:"error",message:"Import is not configured."},{status:503});
@@ -332,9 +353,15 @@ export default {
       const offset = Math.max(0, Math.floor(Number(data.offset) || 0));
       const nextOffset = Math.max(0, Math.floor(Number(data.nextOffset) || 0));
       if (nextOffset <= offset || nextOffset - offset > 500) return Response.json({status:"error",message:"Некоректний курсор партії."},{status:400});
-      const saved = await env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first();
+      const [saved, tokenRow] = await Promise.all([
+        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first(),
+        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_run_token").first()
+      ]);
       const current = Math.max(0, Number(saved?.value) || 0);
+      const syncToken = String(data.syncToken || "");
+      const activeToken = String(tokenRow?.value || "");
       if (offset !== current) return Response.json({status:"error",message:"Курсор змінився. Партію не записано.",currentCursor:current},{status:409});
+      if (syncToken !== activeToken) return Response.json({status:"error",message:"Токен поточного імпорту не збігається. Партію не записано."},{status:409});
       const clean = [];
       for (const p of data.products) {
         if (!p || typeof p !== "object") return Response.json({status:"error",message:"Некоректний товар у партії."},{status:400});
@@ -348,12 +375,22 @@ export default {
         if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
         clean.push(item);
       }
-      const statements = clean.map(p => env.DB.prepare(
-        "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=CURRENT_TIMESTAMP"
-      ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor));
-      if (statements.length) await env.DB.batch(statements);
-      await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(String(nextOffset)).run();
-      await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(data.complete === true ? "complete" : "in_progress").run();
+      const statements = clean.map(p => syncToken
+        ? env.DB.prepare(
+            "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=excluded.updated_at"
+          ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor,syncToken)
+        : env.DB.prepare(
+            "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=CURRENT_TIMESTAMP"
+          ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor));
+      statements.push(env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(String(nextOffset)));
+      statements.push(env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(data.complete === true ? "complete" : "in_progress"));
+      if (data.complete === true && syncToken && data.cleanup === true) {
+        statements.push(env.DB.prepare("UPDATE products SET stock = 0, updated_at = CURRENT_TIMESTAMP WHERE updated_at != ? AND stock > 0").bind(syncToken));
+      }
+      if (data.complete === true && syncToken) {
+        statements.push(env.DB.prepare("DELETE FROM catalog_meta WHERE key = 'import_run_token'"));
+      }
+      await env.DB.batch(statements);
       return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
     }
     if (url.pathname === "/api/products") return getProducts(url, env);
