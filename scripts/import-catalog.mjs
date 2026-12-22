@@ -84,12 +84,13 @@ async function main() {
       activeField = null;
     }
   });
+  const decoder = new TextDecoder("utf-8");
   await new Promise((resolve, reject) => {
     parser.on("error", reject);
     parser.on("end", resolve);
     feed.body.pipeTo(new WritableStream({
-      write(chunk) { parser.write(new TextDecoder().decode(chunk)); },
-      close() { parser.end(); }
+      write(chunk) { parser.write(decoder.decode(chunk, { stream: true })); },
+      close() { parser.write(decoder.decode()); parser.end(); }
     })).catch(reject);
   });
 
