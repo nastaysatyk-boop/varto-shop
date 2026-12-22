@@ -80,13 +80,19 @@ console.log("DIAGNOSTIC", JSON.stringify({
 }));
 if (count === 0) console.log("NO_OFFERS_FOUND_IN_READ_SAMPLE");
 
-for (const start of [0, 32 * 1024 * 1024]) {
-  const end = start + 1024 * 1024 - 1;
+for (const start of [0, 30 * 1024 * 1024, 32 * 1024 * 1024]) {
+  const end = start === 0 ? 0 : start + 1024 * 1024 - 1;
   const ranged = await fetch(FEED_URL, {
     headers: { range: "bytes=" + start + "-" + end, "accept-encoding": "identity" },
     cache: "no-store"
   });
-  const bytes = new Uint8Array(await ranged.arrayBuffer());
+  const reader = ranged.body?.getReader();
+  let firstChunk = new Uint8Array();
+  if (reader) {
+    const part = await reader.read();
+    if (!part.done) firstChunk = part.value.slice(0, 1024);
+    await reader.cancel().catch(() => {});
+  }
   console.log("RANGE_PROBE", JSON.stringify({
     requestedStart: start,
     requestedEnd: end,
@@ -94,9 +100,8 @@ for (const start of [0, 32 * 1024 * 1024]) {
     contentRange: ranged.headers.get("content-range"),
     contentEncoding: ranged.headers.get("content-encoding"),
     contentLength: ranged.headers.get("content-length"),
-    bytesReceived: bytes.byteLength,
-    firstBytes: Array.from(bytes.slice(0,12)),
-    textPrefix: start === 0 ? new TextDecoder().decode(bytes.slice(0,80)) : ""
+    firstChunkBytes: firstChunk.byteLength,
+    firstBytes: Array.from(firstChunk.slice(0,12))
   }));
 }
 
