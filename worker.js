@@ -138,47 +138,99 @@ function htmlEscape(value) {
 async function findFeedProducts(ids) {
   const wanted = new Set(ids);
   const found = new Map();
-  const response = await fetch(FEED_URL);
-  if (!response.ok || !response.body) throw new Error("Прайс постачальника тимчасово недоступний.");
-  const reader = response.body.getReader();
+  if (!wanted.size) return found;
+
+  // Use the same bounded byte-range strategy as the catalog importer.
+  // The supplier closes long full-feed connections, so order checks must not stream 615 MB at once.
+  const probe = await fetch(FEED_URL, {
+    headers: { range: "bytes=0-0", "accept-encoding": "identity" },
+    cache: "no-store"
+  });
+  const probeRange = probe.headers.get("content-range") || "";
+  const probeMatch = probeRange.match(/^bytes 0-0\/(\d+)$/);
+  const feedETag = probe.headers.get("etag") || "";
+  await probe.body?.cancel().catch(() => {});
+  if (probe.status !== 206 || !probeMatch) throw new Error("Прайс постачальника не підтримує перевірку частинами.");
+  const totalBytes = Number(probeMatch[1]);
+  if (!Number.isSafeInteger(totalBytes) || totalBytes < 2) throw new Error("Некоректний розмір прайсу постачальника.");
+
+  const RANGE_BYTES = 8 * 1024 * 1024;
   const decoder = new TextDecoder("utf-8");
-  let buffer = "", categories = {}, inOffers = false;
-  try {
+  let buffer = "";
+  let categories = {};
+  let inOffers = false;
+
+  const consume = text => {
+    buffer += text;
+    if (!inOffers) {
+      const firstOffer = buffer.search(/<offer\b/i);
+      if (firstOffer === -1) return;
+      categories = readCategories(buffer.slice(0, firstOffer));
+      buffer = buffer.slice(firstOffer);
+      inOffers = true;
+    }
     while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      buffer += decoder.decode(part.value, { stream: true });
-      if (!inOffers) {
-        const firstOffer = buffer.search(/<offer\b/i);
-        if (firstOffer === -1) continue;
-        const prefix = buffer.slice(0, firstOffer);
-        categories = readCategories(prefix);
-        buffer = buffer.slice(firstOffer);
-        inOffers = true;
+      const start = buffer.search(/<offer\b/i);
+      if (start === -1) { buffer = buffer.slice(-16); break; }
+      if (start > 0) buffer = buffer.slice(start);
+      const end = buffer.indexOf("</offer>");
+      if (end === -1) break;
+      const offer = buffer.slice(0, end + 8);
+      buffer = buffer.slice(end + 8);
+      const id = (offer.match(/<offer\b[^>]*\bid=["']([^"']+)["']/i) || [])[1] || "";
+      if (wanted.has(id) && !found.has(id)) {
+        const product = parseOffer(offer, categories);
+        if (product) found.set(id, product);
       }
-      while (true) {
-        const start = buffer.search(/<offer\b/i);
-        if (start === -1) { buffer = buffer.slice(-16); break; }
-        if (start > 0) buffer = buffer.slice(start);
-        const end = buffer.indexOf("</offer>");
-        if (end === -1) break;
-        const offer = buffer.slice(0, end + 8);
-        buffer = buffer.slice(end + 8);
-        const id = (offer.match(/<offer\b[^>]*\bid=["']([^"']+)["']/i) || [])[1] || "";
-        if (wanted.has(id) && !found.has(id)) {
-          const product = parseOffer(offer, categories);
-          if (product) found.set(id, product);
-          if (found.size === wanted.size) {
-            await reader.cancel().catch(() => {});
-            return found;
-          }
+      if (found.size === wanted.size) break;
+    }
+  };
+
+  let byteOffset = 0;
+  while (byteOffset < totalBytes && found.size < wanted.size) {
+    const rangeEnd = byteOffset === 0 ? 0 : Math.min(totalBytes - 1, byteOffset + RANGE_BYTES - 1);
+    const expectedLength = rangeEnd - byteOffset + 1;
+    let rangeBytes = null;
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= 3 && !rangeBytes; attempt++) {
+      try {
+        const headers = {
+          range: "bytes=" + byteOffset + "-" + rangeEnd,
+          "accept-encoding": "identity"
+        };
+        if (feedETag) headers["if-range"] = feedETag;
+        const response = await fetch(FEED_URL, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(30000)
+        });
+        const receivedRange = response.headers.get("content-range") || "";
+        const match = receivedRange.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+        if (response.status !== 206 || !match ||
+            Number(match[1]) !== byteOffset ||
+            Number(match[2]) !== rangeEnd ||
+            Number(match[3]) !== totalBytes ||
+            (feedETag && response.headers.get("etag") && response.headers.get("etag") !== feedETag)) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error("Некоректна частина прайсу: HTTP " + response.status);
         }
+        const received = new Uint8Array(await response.arrayBuffer());
+        if (received.byteLength !== expectedLength) throw new Error("Неповна частина прайсу.");
+        rangeBytes = received;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 700));
       }
     }
-    return found;
-  } finally {
-    await reader.cancel().catch(() => {});
+
+    if (!rangeBytes) throw new Error("Не вдалося прочитати прайс постачальника: " + String(lastError?.message || lastError));
+    consume(decoder.decode(rangeBytes, { stream: true }));
+    byteOffset = rangeEnd + 1;
   }
+
+  if (byteOffset === totalBytes) consume(decoder.decode());
+  return found;
 }
 
 async function createOrder(request, env) {
