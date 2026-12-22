@@ -430,6 +430,43 @@ export default {
         return Response.json({ status: "error", message: String(error?.message || error) }, { status: 502 });
       }
     }
+    if (url.pathname === "/api/catalog-import-batch") {
+      if (request.method !== "POST") return Response.json({status:"error",message:"Method not allowed."},{status:405});
+      if (!env.DB || !env.CATALOG_IMPORT_KEY) return Response.json({status:"error",message:"Import is not configured."},{status:503});
+      const supplied = request.headers.get("x-catalog-import-key") || "";
+      if (supplied !== env.CATALOG_IMPORT_KEY) return Response.json({status:"error",message:"Доступ до імпорту заборонено."},{status:403});
+      const length = Number(request.headers.get("content-length") || 0);
+      if (length > 180000) return Response.json({status:"error",message:"Партія завелика."},{status:413});
+      let data;
+      try { data = await request.json(); } catch { return Response.json({status:"error",message:"Некоректний JSON."},{status:400}); }
+      if (!data || !Array.isArray(data.products) || data.products.length > 50) return Response.json({status:"error",message:"Партія має містити до 50 товарів."},{status:400});
+      const offset = Math.max(0, Math.floor(Number(data.offset) || 0));
+      const nextOffset = Math.max(0, Math.floor(Number(data.nextOffset) || 0));
+      if (nextOffset <= offset || nextOffset - offset > 500) return Response.json({status:"error",message:"Некоректний курсор партії."},{status:400});
+      const saved = await env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first();
+      const current = Math.max(0, Number(saved?.value) || 0);
+      if (offset !== current) return Response.json({status:"error",message:"Курсор змінився. Партію не записано.",currentCursor:current},{status:409});
+      const clean = [];
+      for (const p of data.products) {
+        if (!p || typeof p !== "object") return Response.json({status:"error",message:"Некоректний товар у партії."},{status:400});
+        const item = {
+          id:String(p.id || "").slice(0,80), name:String(p.name || "").slice(0,500),
+          price:Number(p.price), stock:Math.max(0,Math.floor(Number(p.stock)||0)),
+          category:String(p.category || "daily").slice(0,40), categoryName:String(p.categoryName || "").slice(0,200),
+          categoryPath:String(p.categoryPath || "").slice(0,500), image:String(p.image || "").slice(0,2000),
+          description:String(p.description || "").slice(0,220), vendor:String(p.vendor || "").slice(0,200)
+        };
+        if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
+        clean.push(item);
+      }
+      const statements = clean.map(p => env.DB.prepare(
+        "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=CURRENT_TIMESTAMP"
+      ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor));
+      if (statements.length) await env.DB.batch(statements);
+      await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(String(nextOffset)).run();
+      await env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(data.complete === true ? "complete" : "in_progress").run();
+      return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
+    }
     if (url.pathname === "/api/products") return getProducts(url, env);
     if (url.pathname === "/api/catalog-import") {
       try {
