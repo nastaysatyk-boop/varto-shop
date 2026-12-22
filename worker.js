@@ -634,7 +634,8 @@ export default {
       return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
     }
     if (url.pathname === "/merchant-feed.xml" && request.method === "GET") return productFeedResponse(request, env);
-    if (url.pathname.startsWith("/product/") && request.method === "GET") return productLandingResponse(decodeURIComponent(url.pathname.slice("/product/".length)), env);\n    if (url.pathname === "/api/categories" && request.method === "GET") {
+    if (url.pathname.startsWith("/product/") && request.method === "GET") return productLandingResponse(decodeURIComponent(url.pathname.slice("/product/".length)), env);
+    if (url.pathname === "/api/categories" && request.method === "GET") {
       return cachedApiResponse(request, 300, () => getCategories(env));
     }
     if (url.pathname === "/api/products" && request.method === "GET") {
