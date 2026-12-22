@@ -160,7 +160,7 @@ async function main() {
         buildCategoryPaths(categories, parents);
         categoriesFinalized = true;
       }
-      currentOffer = { id: String(node.attributes.id || "") };
+      currentOffer = { id: String(node.attributes.ID || node.attributes.id || "") };
     } else if (currentOffer && !activeField) {
       activeField = tag;
       if (tag === "picture") {
