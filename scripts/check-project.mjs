@@ -46,6 +46,8 @@ assert.ok(importer.includes('"/api/catalog-import-start"'), "Importer does not s
 assert.ok(importer.includes('"/api/catalog-import-batch"'), "Importer does not send catalog batches");
 assert.ok(importer.includes("raw.categoryid || raw.categoryId"), "XML categoryId normalization is missing");
 assert.ok(worker.includes("updated_at != ? AND stock > 0"), "Completed catalog sync does not hide stale stock");
+assert.ok(worker.includes("SELECT COUNT(*) AS count FROM products WHERE updated_at = ?"), "Final catalog cleanup must require at least one valid product from this sync run");
+assert.ok(importer.includes("products: [], complete: true }, syncToken, true"), "Resumed-at-end import must still run guarded stale-stock cleanup");
 assert.ok(worker.includes("import_run_token"), "Resumable sync token persistence is missing");
 assert.ok(statusPage.includes("/api/ready-check"), "Catalog status page does not check Worker readiness");
 assert.ok(!statusPage.includes("/api/catalog-import?"), "Status page still calls the retired Worker importer");
