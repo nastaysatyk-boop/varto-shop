@@ -42,7 +42,8 @@ jobs:
           const sample = productData.products?.[0];
           console.log("PRODUCTS", productResponse.status, JSON.stringify({
             sample: sample ? { id: sample.id, name: sample.name, categoryPath: sample.categoryPath, image: Boolean(sample.image), stock: sample.stock } : null,
-            hasMore: productData.hasMore
+            hasMore: productData.hasMore,
+  error: productData.message || null
           }));
           if (!productResponse.ok || productData.status !== "ok" || !sample) process.exitCode = 1;
 
@@ -77,6 +78,7 @@ jobs:
             }
           }
 
+          if (sample) {
           const livePriceProbe = await fetch(base + "/api/order", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -99,6 +101,9 @@ jobs:
             noOrderSent: livePriceProbe.status === 409
           }));
           if (!livePriceLookupWorks) process.exitCode = 1;
+          } else {
+            console.log("LIVE_ORDER_STOCK_CHECK", "SKIPPED: no product sample because catalog API failed");
+          }
 
           const orderProbe = await fetch(base + "/api/order", {
             method: "POST",
