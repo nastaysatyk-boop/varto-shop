@@ -102,7 +102,7 @@ async function getProducts(url, env) {
     if (categoryPath === "Без категорії") {
       where += " AND (category_path = '' OR category_path IS NULL)";
     } else if (categoryPath) {
-      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\\\')";
+      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\')";
       const escaped = categoryPath.replace(/[\\%_]/g, ch => "\\" + ch);
       bindings.push(categoryPath, escaped + " / %");
     } else if (category !== "all") {
