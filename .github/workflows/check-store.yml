@@ -21,7 +21,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const base = "https://divine-hat-e7ac.varto-shop.workers.dev";
-          for (const path of ["/api/ready-check", "/api/feed-range-check"]) {
+          for (const path of ["/api/ready-check", "/api/feed-range-check", "/api/categories", "/api/products?limit=5"]) {
             const response = await fetch(base + path, { cache: "no-store" });
             const body = await response.text();
             console.log(path, "HTTP", response.status, body.slice(0, 5000));
