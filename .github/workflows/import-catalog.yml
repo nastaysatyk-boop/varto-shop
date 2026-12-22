@@ -1,0 +1,25 @@
+name: Import supplier catalog
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install XML parser
+        run: npm install --no-save sax@1.4.1
+      - name: Import supplier feed in safe batches
+        env:
+          CATALOG_IMPORT_KEY: \${{ secrets.CATALOG_IMPORT_KEY }}
+          WORKER_URL: https://divine-hat-e7ac.varto-shop.workers.dev
+        run: node scripts/import-catalog.mjs
