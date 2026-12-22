@@ -44,6 +44,8 @@ assert.ok(worker.includes("image,description,vendor FROM products"), "Product de
 assert.ok(app.includes("limit=24&category="), "Initial catalog page must load 24 lightweight products");
 assert.ok(app.includes('fetch("/api/products?'), "Storefront catalog API call is missing");
 assert.ok(app.includes('fetch("/api/order"'), "Storefront order API call is missing");
+assert.ok(app.includes('signal:AbortSignal.timeout(30000)'), "Order submission must time out instead of hanging indefinitely");
+assert.ok(app.includes("Замовлення могло вже надійти магазину"), "Ambiguous order network failures must warn against duplicate submissions");
 assert.ok(worker.includes('url.pathname === "/api/products"'), "Worker products route is missing");
 assert.ok(worker.includes("ORDER BY name, id LIMIT ? OFFSET ?"), "Catalog pagination must use a deterministic tie-breaker");
 assert.ok(worker.includes('url.pathname === "/api/order"'), "Worker order route is missing");
