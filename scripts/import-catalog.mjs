@@ -209,7 +209,7 @@ async function main() {
     throw new Error("Saved cursor " + startCursor + " exceeds feed offer count " + offerIndex + "; refusing to change cursor.");
   }
   if (startCursor === offerIndex) {
-    await postBatch({ offset: startCursor, nextOffset: startCursor, products: [], complete: true }, syncToken, false);
+    await postBatch({ offset: startCursor, nextOffset: startCursor, products: [], complete: true }, syncToken, true);
     console.log("Finalized previously imported catalog. Feed offers:", offerIndex);
     return;
   }
@@ -221,7 +221,7 @@ async function main() {
     const productsInFinalSequence = (pendingBatch?.products.length || 0) + finalBatch.products.length;
     if (pendingBatch && batchScanned > 0) enqueue(pendingBatch);
     queuedWrites = queuedWrites.then(async () => {
-      const cleanup = Boolean(syncToken && totalImported + productsInFinalSequence > 0);
+      const cleanup = Boolean(syncToken);
       await postBatch(finalBatch, syncToken, cleanup);
       totalImported += finalBatch.products.length;
     });
