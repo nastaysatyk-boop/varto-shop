@@ -209,7 +209,8 @@ async function main() {
     throw new Error("Saved cursor " + startCursor + " exceeds feed offer count " + offerIndex + "; refusing to change cursor.");
   }
   if (startCursor === offerIndex) {
-    console.log("Catalog is already up to date. Feed offers:", offerIndex);
+    await postBatch({ offset: startCursor, nextOffset: startCursor, products: [], complete: true }, syncToken, false);
+    console.log("Finalized previously imported catalog. Feed offers:", offerIndex);
     return;
   }
 
