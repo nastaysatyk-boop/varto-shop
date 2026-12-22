@@ -149,8 +149,8 @@ async function main() {
     const tag = String(node.name).toLowerCase();
     if (tag === "category") {
       currentCategory = {
-        id: String(node.attributes.id || ""),
-        parent: String(node.attributes.parentId || node.attributes.parentid || node.attributes.parent_id || ""),
+        id: String(node.attributes.ID || node.attributes.id || ""),
+        parent: String(node.attributes.PARENTID || node.attributes.parentId || node.attributes.parentid || node.attributes.parent_id || ""),
         text: ""
       };
     } else if (tag === "param" && currentOffer) {
