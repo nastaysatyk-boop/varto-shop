@@ -9,6 +9,8 @@ on:
       - "public/app.js"
       - "worker.js"
   workflow_dispatch:
+  schedule:
+    - cron: "5 0 * * *"
 permissions:
   contents: read
 jobs:
