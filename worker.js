@@ -143,15 +143,18 @@ async function createOrder(request, env) {
   if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return Response.json({ error: "Непідтримуваний формат запиту." }, { status: 415 });
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > 32768) return Response.json({ error: "Занадто великий запит." }, { status: 413 });
+  let rawBody;
+  try { rawBody = await request.text(); } catch { return Response.json({ error: "Не вдалося прочитати запит." }, { status: 400 }); }
+  if (new TextEncoder().encode(rawBody).byteLength > 32768) return Response.json({ error: "Занадто великий запит." }, { status: 413 });
   let data;
-  try { data = await request.json(); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
+  try { data = JSON.parse(rawBody); } catch { return Response.json({ error: "Перевір дані замовлення." }, { status: 400 }); }
   if (!data || typeof data !== "object" || Array.isArray(data)) return Response.json({ error: "Некоректні дані замовлення." }, { status: 400 });
-  const name = String(data.name || "").trim().replace(/\s+/g, " ").slice(0, 100);
-  const phone = String(data.phone || "").trim().slice(0, 40);
+  const name = String(data.name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const phone = String(data.phone || "").trim().slice(0, 30);
   const deliveryService = String(data.delivery_service || "").trim();
-  const city = String(data.city || "").trim().slice(0, 120);
-  const warehouse = String(data.warehouse || "").trim().slice(0, 180);
-  const comment = String(data.comment || "").trim().slice(0, 500);
+  const city = String(data.city || "").trim().slice(0, 80);
+  const warehouse = String(data.warehouse || "").trim().slice(0, 80);
+  const comment = String(data.comment || "").trim().slice(0, 200);
   const externalOrderId = String(data.external_order_id || "").trim().slice(0, 100);
   if (data.privacy_consent !== "on" && data.privacy_consent !== true) {
     return Response.json({ error: "Підтверди згоду на обробку персональних даних перед оформленням замовлення." }, { status: 400 });
@@ -214,29 +217,29 @@ async function createOrder(request, env) {
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   // Manual fulfillment mode: never sends an order to the supplier API.
   // The order is validated against the live feed and delivered to the shop owner Telegram.
-  const lines = items.map((item, i) => String(i + 1) + ". " + htmlEscape(item.title) + " (код " + htmlEscape(item.id) + ") — " + item.price.toLocaleString("uk-UA") + " грн × " + item.qty + " = " + (item.price * item.qty).toLocaleString("uk-UA") + " грн");
+  const lines = items.map((item, i) => String(i + 1) + ". " + item.title.slice(0, 60) + " (код " + item.id.slice(0, 24) + ") — " + item.price.toLocaleString("uk-UA") + " грн × " + item.qty + " = " + (item.price * item.qty).toLocaleString("uk-UA") + " грн");
   const message = [
-    "<b>НОВЕ ЗАМОВЛЕННЯ — ВАРТО</b>",
-    "<b>Статус:</b> очікує ручного підтвердження та оформлення в DROPS",
-    "<b>Номер:</b> " + htmlEscape(externalOrderId),
+    "НОВЕ ЗАМОВЛЕННЯ — ВАРТО",
+    "Статус: очікує ручного підтвердження та оформлення в DROPS",
+    "Номер: " + externalOrderId,
     "",
-    "<b>Покупець:</b> " + htmlEscape(name),
-    "<b>Телефон:</b> " + htmlEscape(phone),
-    "<b>Доставка:</b> " + htmlEscape((deliveryService === "np" ? "Нова пошта" : "Укрпошта") + ", " + city + ", " + warehouse),
-    comment ? "<b>Коментар:</b> " + htmlEscape(comment) : "",
+    "Покупець: " + name,
+    "Телефон: " + phone,
+    "Доставка: " + (deliveryService === "np" ? "Нова пошта" : "Укрпошта") + ", " + city + ", " + warehouse,
+    comment ? "Коментар: " + comment : "",
     "",
-    "<b>Товари:</b>",
+    "Товари:",
     ...lines,
     "",
-    "<b>Разом:</b> " + total.toLocaleString("uk-UA") + " грн",
+    "Разом: " + total.toLocaleString("uk-UA") + " грн",
     "",
-    "<i>Постачальнику автоматично НЕ відправлено. Перевір і створи замовлення вручну в кабінеті DROPS.</i>"
+    "Постачальнику автоматично НЕ відправлено. Перевір і створи замовлення вручну в кабінеті DROPS."
   ].filter(Boolean).join("\n").slice(0, 3900);
   try {
     const telegramResponse = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: "1438661675", text: message, parse_mode: "HTML", disable_web_page_preview: true })
+      body: JSON.stringify({ chat_id: "1438661675", text: message, disable_web_page_preview: true })
     });
     const telegramResult = await telegramResponse.json();
     if (!telegramResponse.ok || telegramResult.ok !== true) {
