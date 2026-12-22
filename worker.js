@@ -72,7 +72,7 @@ async function getProducts(url, env) {
   try {
     const where = category === "all" ? "stock > 0" : "stock > 0 AND category = ?";
     const searchClause = search ? " AND name LIKE ? ESCAPE '\\'" : "";
-    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE " + where + searchClause + " ORDER BY name LIMIT ? OFFSET ?";
+    const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, image, description, vendor FROM products WHERE " + where + searchClause + " ORDER BY name, id LIMIT ? OFFSET ?";
     const bindings = [];
     if (category !== "all") bindings.push(category);
     if (search) bindings.push("%" + search + "%");
