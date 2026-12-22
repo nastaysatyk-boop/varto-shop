@@ -27,7 +27,7 @@ function cleanOffer(raw, categories) {
   const stock = Math.max(0, Number(String(raw.stock_quantity || "0").replace(/[^0-9.-]/g, "")) || 0);
   const categoryPath = categories[String(raw.categoryid || raw.categoryId || "")] || "";
   const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "";
-  const description = String(raw.description_ua || raw.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 220);
+  const description = String(raw.description_ua || raw.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   const image = JSON.stringify([...new Set(String(raw.picture || "").split("\\n").map(x => x.trim()).filter(x => /^https:\/\//i.test(x)))]);
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
   return {
