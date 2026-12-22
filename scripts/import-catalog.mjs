@@ -27,7 +27,9 @@ function cleanOffer(raw, categories) {
   const stock = Math.max(0, Number(String(raw.stock_quantity || "0").replace(/[^0-9.-]/g, "")) || 0);
   const categoryPath = categories[String(raw.categoryid || raw.categoryId || "")] || "";
   const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "";
-  const description = String(raw.description_ua || raw.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const baseDescription = String(raw.description_ua || raw.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const params = Array.isArray(raw.params) ? raw.params.filter(p => p && p.name && p.value).map(p => p.name + ": " + p.value) : [];
+  const description = [baseDescription, params.length ? "Характеристики:\n" + params.join("\n") : ""].filter(Boolean).join("\n\n");
   const image = JSON.stringify([...new Set(String(raw.picture || "").split("\\n").map(x => x.trim()).filter(x => /^https:\/\//i.test(x)))]);
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
   return {
@@ -101,6 +103,7 @@ async function main() {
   const parents = {};
   let currentOffer = null;
   let currentCategory = null;
+  let currentParam = null;
   let activeField = null;
   let categoriesFinalized = false;
   let offerIndex = 0;
@@ -128,6 +131,8 @@ async function main() {
         parent: String(node.attributes.parentid || node.attributes.parent_id || ""),
         text: ""
       };
+    } else if (tag === "param" && currentOffer) {
+      currentParam = { name: String(node.attributes.name || node.attributes.NAME || "").trim(), value: "" };
     } else if (tag === "offer") {
       if (!categoriesFinalized) {
         buildCategoryPaths(categories, parents);
@@ -148,10 +153,12 @@ async function main() {
 
   parser.on("text", value => {
     if (currentCategory) currentCategory.text += value;
-    else if (currentOffer && activeField && true) currentOffer[activeField] += value;
+    else if (currentParam) currentParam.value += value;
+    else if (currentOffer && activeField) currentOffer[activeField] += value;
   });
   parser.on("cdata", value => {
     if (currentCategory) currentCategory.text += value;
+    else if (currentParam) currentParam.value += value;
     else if (currentOffer && activeField && activeField !== "__skip_picture") currentOffer[activeField] += value;
   });
 
@@ -163,7 +170,12 @@ async function main() {
         if (currentCategory.parent) parents[currentCategory.id] = currentCategory.parent;
       }
       currentCategory = null;
-    } else if (currentOffer && (tag === activeField || false)) {
+    } else if (tag === "param" && currentOffer && currentParam) {
+      if (!Array.isArray(currentOffer.params)) currentOffer.params = [];
+      const value = currentParam.value.replace(/\s+/g, " ").trim();
+      if (currentParam.name && value) currentOffer.params.push({ name: currentParam.name, value });
+      currentParam = null;
+    } else if (currentOffer && tag === activeField) {
       activeField = null;
     } else if (tag === "offer" && currentOffer) {
       offerIndex++;
