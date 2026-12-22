@@ -43,6 +43,9 @@ assert.ok(worker.includes('url.pathname === "/api/catalog-import-batch"'), "Prot
 assert.ok(importer.includes('"x-catalog-import-key": KEY'), "Importer authorization header does not match Worker");
 assert.ok(importer.includes('"/api/catalog-import-start"'), "Importer does not start or resume a sync run");
 assert.ok(importer.includes('"/api/catalog-import-batch"'), "Importer does not send catalog batches");
+assert.ok(importer.includes("raw.categoryid || raw.categoryId"), "XML categoryId normalization is missing");
+assert.ok(worker.includes("updated_at != ? AND stock > 0"), "Completed catalog sync does not hide stale stock");
+assert.ok(worker.includes("import_run_token"), "Resumable sync token persistence is missing");
 assert.ok(statusPage.includes("/api/ready-check"), "Catalog status page does not check Worker readiness");
 assert.ok(!statusPage.includes("/api/catalog-import?"), "Status page still calls the retired Worker importer");
 assert.ok(worker.includes("supplierApiCallsEnabled: false"), "Manual supplier-order mode must remain disabled");
