@@ -150,36 +150,51 @@ async function getProductDetail(url, env) {
 }
 
 function xmlEscape(value) {
-  return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[ch]));
+  // XML 1.0 forbids most control characters and unpaired surrogate code points.
+  const safe = String(value ?? "").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uD800-\\uDFFF]/g, "");
+  return safe.replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[ch]));
 }
 function productImages(value) {
   try {
     const parsed = JSON.parse(String(value || "[]"));
-    return Array.isArray(parsed) ? parsed.filter(x => typeof x === "string" && /^https:\/\//i.test(x)) : [];
+    return Array.isArray(parsed) ? parsed.filter(x => typeof x === "string" && /^https:\\/\\//i.test(x)) : [];
   } catch {
-    return /^https:\/\//i.test(String(value || "")) ? [String(value)] : [];
+    return /^https:\\/\\//i.test(String(value || "")) ? [String(value)] : [];
   }
 }
 function productDescription(value, name) {
-  const clean = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim();
+  const clean = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\\s+/g, " ").trim();
   return (clean || ("Товар «" + name + "» в інтернет-магазині ВАРТО. Перед замовленням ми підтвердимо наявність і вартість.")).slice(0, 4500);
 }
 async function productFeedResponse(request, env) {
   if (!env.DB) return new Response("Catalog database unavailable", {status:503});
   const encoder = new TextEncoder();
   let cursor = "";
-  let pending = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>';
+  let pending = '<?xml version="1.0" encoding="UTF-8"?>\\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>\\n';
+  let finished = false;
+  let pulling = false;
   const stream = new ReadableStream({
     async pull(controller) {
+      if (finished || pulling) return;
+      pulling = true;
       try {
-        if (pending) { controller.enqueue(encoder.encode(pending)); pending = ""; return; }
+        if (pending) {
+          controller.enqueue(encoder.encode(pending));
+          pending = "";
+          return;
+        }
         const result = await env.DB.prepare("SELECT id,name,price,stock,image,description,vendor,category_path FROM products WHERE stock > 0 AND price > 0 AND id > ? ORDER BY id LIMIT 400").bind(cursor).all();
         const rows = result.results || [];
-        if (!rows.length) { controller.enqueue(encoder.encode("</channel></rss>")); controller.close(); return; }
+        if (!rows.length) {
+          finished = true;
+          controller.enqueue(encoder.encode("</channel></rss>\\n"));
+          controller.close();
+          return;
+        }
         let chunk = "";
         for (const p of rows) {
           cursor = String(p.id);
-          const id = String(p.id);
+          const id = String(p.id || "").trim();
           const name = String(p.name || "").trim();
           const price = Number(p.price);
           const images = productImages(p.image);
@@ -191,15 +206,18 @@ async function productFeedResponse(request, env) {
           chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
           if (String(p.vendor || "").trim()) chunk += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
           if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
-          chunk += "</item>";
+          chunk += "</item>\\n";
         }
-        controller.enqueue(encoder.encode(chunk));
+        if (chunk) controller.enqueue(encoder.encode(chunk));
       } catch (error) {
+        finished = true;
         controller.error(error);
+      } finally {
+        pulling = false;
       }
     }
   });
-  return new Response(stream, {headers:{"content-type":"application/xml; charset=utf-8","cache-control":"public, max-age=3600","x-content-type-options":"nosniff"}});
+  return new Response(stream, {headers:{"content-type":"application/xml; charset=utf-8","cache-control":"no-store, no-transform","x-content-type-options":"nosniff"}});
 }
 async function productLandingResponse(id, env) {
   if (!env.DB) return new Response("Каталог тимчасово недоступний.", {status:503});
