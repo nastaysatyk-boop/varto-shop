@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: varto-catalog-import
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   import:
