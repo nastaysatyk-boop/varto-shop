@@ -80,7 +80,7 @@ console.log("DIAGNOSTIC", JSON.stringify({
 }));
 if (count === 0) console.log("NO_OFFERS_FOUND_IN_READ_SAMPLE");
 
-for (const start of [0, 30 * 1024 * 1024, 32 * 1024 * 1024]) {
+for (const start of [0, 1, 30 * 1024 * 1024]) {
   const end = start === 0 ? 0 : start + 1024 * 1024 - 1;
   const ranged = await fetch(FEED_URL, {
     headers: { range: "bytes=" + start + "-" + end, "accept-encoding": "identity" },
