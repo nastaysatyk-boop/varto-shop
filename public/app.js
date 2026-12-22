@@ -1,5 +1,7 @@
-const cats=[["all","✳","Усі товари"],["home","⌂","Для дому"],["clothes","◌","Одяг і взуття"],["kids","♡","Дитячі товари"],["auto","⚙","Автотовари"],["beauty","✿","Краса й догляд"],["tech","⌁","Техніка"],["pets","♧","Для тварин"],["tools","⌘","Інструменти"],["daily","＋","Щоденні товари"]];
-let products=[],chosen="all",searchTerm="",cart=[],nextOffset=0,loading=false,hasMore=true,loadError="",requestController=null,requestGeneration=0,searchTimer=null,detailGeneration=0;
+let cats=[["all","✳","Усі товари"]];
+let supplierCategories=[];
+let categorySearch="";
+let products=[],chosen="all",chosenPath="",searchTerm="",cart=[],nextOffset=0,loading=false,hasMore=true,loadError="",requestController=null,requestGeneration=0,searchTimer=null,detailGeneration=0;
 // Keep the basket when the visitor closes or refreshes the page.
 try{const saved=JSON.parse(localStorage.getItem("varto_cart_v1")||"[]");if(Array.isArray(saved))cart=saved.filter(p=>p&&typeof p.id==="string"&&typeof p.name==="string"&&Number.isFinite(p.price)&&Number.isFinite(p.stock)&&p.stock>0&&Number.isInteger(p.qty)&&p.qty>0).slice(0,20).map(p=>({...p,qty:Math.min(99,p.stock,p.qty)})).filter(p=>p.qty>0)}catch{cart=[]}
 const $=s=>document.querySelector(s);
