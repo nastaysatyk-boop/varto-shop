@@ -299,8 +299,9 @@ export default {
       checks.telegramReady = telegramReady;
       checks.feedReady = feedReady;
       checks.feedHttpStatus = feedStatus;
-      checks.readyForStorefront = databaseReady && feedReady;
-      checks.readyToReceiveManualOrders = databaseReady && telegramReady && feedReady;
+      checks.catalogReady = databaseReady && productCount > 0 && importStatus === "complete";
+      checks.readyForStorefront = checks.catalogReady && feedReady;
+      checks.readyToReceiveManualOrders = checks.catalogReady && telegramReady && feedReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
     if (url.pathname === "/api/feed-range-check") {
