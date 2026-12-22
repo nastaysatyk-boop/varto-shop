@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: varto-catalog-import
+  cancel-in-progress: false
+
 jobs:
   import:
     runs-on: ubuntu-latest
@@ -17,6 +21,14 @@ jobs:
           node-version: 22
       - name: Install XML parser
         run: npm install --no-save sax@1.4.1
+      - name: Verify import secret is configured
+        env:
+          CATALOG_IMPORT_KEY: ${{ secrets.CATALOG_IMPORT_KEY }}
+        run: |
+          if [ -z "$CATALOG_IMPORT_KEY" ]; then
+            echo "GitHub Actions secret CATALOG_IMPORT_KEY is missing. No feed was downloaded and no catalog data was changed."
+            exit 1
+          fi
       - name: Import supplier feed in safe batches
         env:
           CATALOG_IMPORT_KEY: ${{ secrets.CATALOG_IMPORT_KEY }}
