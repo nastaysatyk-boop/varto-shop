@@ -79,3 +79,24 @@ console.log("DIAGNOSTIC", JSON.stringify({
   categoryAttributeSamples: categorySamples, parserError: parserError ? String(parserError.message) : null
 }));
 if (count === 0) console.log("NO_OFFERS_FOUND_IN_READ_SAMPLE");
+
+for (const start of [0, 32 * 1024 * 1024]) {
+  const end = start + 1024 * 1024 - 1;
+  const ranged = await fetch(FEED_URL, {
+    headers: { range: "bytes=" + start + "-" + end, "accept-encoding": "identity" },
+    cache: "no-store"
+  });
+  const bytes = new Uint8Array(await ranged.arrayBuffer());
+  console.log("RANGE_PROBE", JSON.stringify({
+    requestedStart: start,
+    requestedEnd: end,
+    status: ranged.status,
+    contentRange: ranged.headers.get("content-range"),
+    contentEncoding: ranged.headers.get("content-encoding"),
+    contentLength: ranged.headers.get("content-length"),
+    bytesReceived: bytes.byteLength,
+    firstBytes: Array.from(bytes.slice(0,12)),
+    textPrefix: start === 0 ? new TextDecoder().decode(bytes.slice(0,80)) : ""
+  }));
+}
+
