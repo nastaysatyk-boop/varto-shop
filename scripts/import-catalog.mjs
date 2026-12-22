@@ -184,7 +184,7 @@ async function main() {
         if (product) batchProducts.push(product);
         batchScanned++;
         const batchBytes = new TextEncoder().encode(JSON.stringify(batchProducts)).byteLength;
-        if (batchProducts.length >= MAX_BATCH_PRODUCTS || batchBytes >= MAX_BATCH_BYTES) {
+        if (batchProducts.length >= MAX_BATCH_PRODUCTS || batchBytes >= MAX_BATCH_BYTES || batchScanned >= 200) {
           const completed = {
             offset: batchOffset,
             nextOffset: batchOffset + batchScanned,
