@@ -1,4 +1,5 @@
 const FEED_URL = "https://drops.in.ua/feed/235563f1cc070d84/all/prom.xml";
+const TELEGRAM_OWNER_CHAT_ID = "1438661675";
 
 function xmlText(value) {
   return String(value || "")
@@ -283,7 +284,7 @@ async function createOrder(request, env) {
     const telegramResponse = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: "1438661675", text: message, disable_web_page_preview: true })
+      body: JSON.stringify({ chat_id: TELEGRAM_OWNER_CHAT_ID, text: message, disable_web_page_preview: true })
     });
     const telegramResult = await telegramResponse.json();
     if (!telegramResponse.ok || telegramResult.ok !== true) {
@@ -323,11 +324,16 @@ export default {
         }
       }
       let telegramReady = false;
+      let telegramRecipientReady = false;
       if (env.TELEGRAM_BOT_TOKEN) {
         try {
-          const tg = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe");
-          const body = await tg.json();
-          telegramReady = tg.ok && body.ok === true;
+          const [meResponse, recipientResponse] = await Promise.all([
+            fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe"),
+            fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getChat?chat_id=" + encodeURIComponent(TELEGRAM_OWNER_CHAT_ID))
+          ]);
+          const [meBody, recipientBody] = await Promise.all([meResponse.json(), recipientResponse.json()]);
+          telegramReady = meResponse.ok && meBody.ok === true;
+          telegramRecipientReady = recipientResponse.ok && recipientBody.ok === true;
         } catch {}
       }
       let feedReady = false;
@@ -344,11 +350,12 @@ export default {
       checks.importCursor = importCursor;
       if (databaseError) checks.databaseError = databaseError;
       checks.telegramReady = telegramReady;
+      checks.telegramRecipientReady = telegramRecipientReady;
       checks.feedReady = feedReady;
       checks.feedHttpStatus = feedStatus;
       checks.catalogReady = databaseReady && productCount > 0 && importStatus === "complete";
       checks.readyForStorefront = checks.catalogReady && feedReady;
-      checks.readyToReceiveManualOrders = checks.catalogReady && telegramReady && feedReady;
+      checks.readyToReceiveManualOrders = checks.catalogReady && telegramReady && telegramRecipientReady && feedReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
     if (url.pathname === "/api/feed-range-check") {
