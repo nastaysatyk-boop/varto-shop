@@ -78,7 +78,7 @@ assert.ok(worker.includes("Не надсилай його повторно"), "A
 assert.ok(app.includes('err?.name==="TimeoutError"'), "Order timeout errors must be treated as ambiguous to prevent duplicate submissions");
 assert.ok(app.includes("Math.min(p.stock,99)"), "Per-product order quantity limit is missing");
 assert.ok(app.includes("cart.length>=20"), "Maximum distinct order items limit is missing");
-assert.ok(worker.includes("checks.catalogReady = databaseReady && productCount > 0 && importStatus === \"complete\""), "Store readiness must require a completed catalog");
+assert.ok(worker.includes('checks.catalogReady = databaseReady && availableProductCount > 0 && importStatus === "complete"'), "Store readiness must require available products and a completed catalog");
 assert.ok(privacy.includes("@VartoOrders_bot"), "Privacy page must show the store contact");
 assert.ok(returns.includes("@VartoOrders_bot"), "Returns page must show the store contact");
 
