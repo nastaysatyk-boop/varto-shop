@@ -77,6 +77,15 @@ jobs:
             }
           }
 
+          const orderProbe = await fetch(base + "/api/order", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({})
+          });
+          const orderProbeData = await orderProbe.json();
+          console.log("ORDER_ENDPOINT_VALIDATION", orderProbe.status, JSON.stringify({ rejectsIncompleteOrder: orderProbe.status === 400, message: orderProbeData.error || null }));
+          if (orderProbe.status !== 400) process.exitCode = 1;
+
           const home = await fetch(base + "/?check=" + Date.now(), { cache: "no-store" });
           const html = await home.text();
           console.log("HOMEPAGE", home.status, JSON.stringify({
