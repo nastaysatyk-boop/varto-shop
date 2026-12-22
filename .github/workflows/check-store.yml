@@ -31,6 +31,7 @@ jobs:
           const categoryData = await categoryResponse.json();
           const categories = Array.isArray(categoryData.categories) ? categoryData.categories : [];
           console.log("CATEGORIES", categoryResponse.status, JSON.stringify({
+            error: categoryData.message || null,
             count: categories.length,
             rootCount: categories.filter(x => !String(x.path).includes(" / ")).length,
             sample: categories.slice(0, 12).map(x => x.path)
@@ -43,7 +44,7 @@ jobs:
           console.log("PRODUCTS", productResponse.status, JSON.stringify({
             sample: sample ? { id: sample.id, name: sample.name, categoryPath: sample.categoryPath, image: Boolean(sample.image), stock: sample.stock } : null,
             hasMore: productData.hasMore,
-  error: productData.message || null
+            error: productData.message || null
           }));
           if (!productResponse.ok || productData.status !== "ok" || !sample) process.exitCode = 1;
 
