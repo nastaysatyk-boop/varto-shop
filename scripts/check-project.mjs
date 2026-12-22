@@ -71,6 +71,7 @@ assert.ok(worker.includes("JSON.stringify(safe)"), "Catalog image URLs must be s
 assert.ok(worker.includes('statusRow?.value !== "in_progress" || !activeToken'), "Catalog batches must require an active import run");
 assert.ok(worker.includes('!syncToken || syncToken !== activeToken'), "Catalog batches must require the active sync token");
 assert.ok(worker.includes("Не надсилай його повторно"), "Ambiguous Telegram delivery must prevent duplicate order submissions");
+assert.ok(app.includes('err?.name==="TimeoutError"'), "Order timeout errors must be treated as ambiguous to prevent duplicate submissions");
 assert.ok(app.includes("Math.min(p.stock,99)"), "Per-product order quantity limit is missing");
 assert.ok(app.includes("cart.length>=20"), "Maximum distinct order items limit is missing");
 assert.ok(worker.includes("checks.catalogReady = databaseReady && productCount > 0 && importStatus === \"complete\""), "Store readiness must require a completed catalog");
