@@ -275,11 +275,22 @@ async function createOrder(request, env) {
     uniqueIds.add(id);
     requested.push({ id, qty });
   }
-  let currentProducts;
+  let currentProducts = new Map();
   try {
-    currentProducts = await findFeedProducts(requested.map(item => item.id));
+    const placeholders = requested.map(() => "?").join(",");
+    const result = await env.DB.prepare(
+      "SELECT id,name,price,stock FROM products WHERE id IN (" + placeholders + ") AND stock > 0"
+    ).bind(...requested.map(item => item.id)).all();
+    for (const row of result.results || []) {
+      currentProducts.set(String(row.id), {
+        id: String(row.id),
+        name: String(row.name || ""),
+        price: Number(row.price),
+        stock: Number(row.stock) || 0
+      });
+    }
   } catch {
-    return Response.json({ error: "Не вдалося перевірити актуальні ціни та наявність. Спробуй пізніше." }, { status: 502 });
+    return Response.json({ error: "Не вдалося перевірити каталог замовлення. Спробуй пізніше." }, { status: 503 });
   }
   const priceChanges = [];
   for (const item of requested) {
@@ -313,7 +324,7 @@ async function createOrder(request, env) {
   });
   const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   // Manual fulfillment mode: never sends an order to the supplier API.
-  // The order is validated against the live feed and delivered to the shop owner Telegram.
+  // The order is validated against the latest imported D1 catalog snapshot and delivered to the shop owner Telegram. Confirm final availability and price in DROPS before manual fulfillment.
   const lines = items.map((item, i) => String(i + 1) + ". " + item.title.slice(0, 60) + " (код " + item.id.slice(0, 24) + ") — " + item.price.toLocaleString("uk-UA") + " грн × " + item.qty + " = " + (item.price * item.qty).toLocaleString("uk-UA") + " грн");
   const message = [
     "НОВЕ ЗАМОВЛЕННЯ — ВАРТО",
@@ -409,8 +420,8 @@ export default {
       checks.feedReady = feedReady;
       checks.feedHttpStatus = feedStatus;
       checks.catalogReady = databaseReady && availableProductCount > 0 && importStatus === "complete";
-      checks.readyForStorefront = checks.catalogReady && feedReady;
-      checks.readyToReceiveManualOrders = checks.catalogReady && telegramReady && telegramRecipientReady && feedReady;
+      checks.readyForStorefront = checks.catalogReady;
+      checks.readyToReceiveManualOrders = checks.catalogReady && telegramReady && telegramRecipientReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
     if (url.pathname === "/api/feed-range-check") {
