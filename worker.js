@@ -414,6 +414,22 @@ export default {
       checks.readyToReceiveManualOrders = databaseReady && telegramReady && feedReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
+    if (url.pathname === "/api/feed-range-check") {
+      try {
+        const probe = await fetch(FEED_URL, { headers: { Range: "bytes=0-0" } });
+        const result = {
+          status: probe.status,
+          contentRange: probe.headers.get("content-range"),
+          acceptRanges: probe.headers.get("accept-ranges"),
+          contentLength: probe.headers.get("content-length"),
+          contentType: probe.headers.get("content-type")
+        };
+        await probe.body?.cancel().catch(() => {});
+        return Response.json(result, { headers: { "cache-control": "no-store" } });
+      } catch (error) {
+        return Response.json({ status: "error", message: String(error?.message || error) }, { status: 502 });
+      }
+    }
     if (url.pathname === "/api/products") return getProducts(url, env);
     if (url.pathname === "/api/catalog-import") {
       try {
