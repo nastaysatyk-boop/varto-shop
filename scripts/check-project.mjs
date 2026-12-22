@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { readFile, access } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = path => readFile(resolve(root, path), "utf8");
+const required = [
+  "index.html", "app.js", "style.css", "worker.js", "catalog-import.html",
+  "privacy.html", "returns.html", "wrangler.jsonc",
+  "migrations/0001_create_catalog.sql", "migrations/0002_catalog_indexes.sql",
+  "scripts/import-catalog.mjs"
+];
+for (const path of required) {
+  await access(resolve(root, path));
+}
+
+const [html, app, css, worker, importer, statusPage, privacy, returns] = await Promise.all([
+  read("index.html"), read("app.js"), read("style.css"), read("worker.js"),
+  read("scripts/import-catalog.mjs"), read("catalog-import.html"),
+  read("privacy.html"), read("returns.html")
+]);
+
+const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+assert.equal(new Set(ids).size, ids.length, "index.html contains duplicate IDs");
+for (const match of app.matchAll(/\$\("#([^"]+)"\)/g)) {
+  assert.ok(ids.includes(match[1]), `app.js expects missing #${match[1]} in index.html`);
+}
+
+for (const asset of ['href="style.css"', 'src="app.js"']) {
+  assert.ok(html.includes(asset), `index.html is missing ${asset}`);
+}
+for (const path of ["privacy.html", "returns.html"]) {
+  assert.ok(html.includes(path), `Storefront is missing a link to ${path}`);
+}
+assert.ok(css.includes("@media(max-width:700px)"), "Responsive mobile styles are missing");
+assert.ok(app.includes('fetch("/api/products?'), "Storefront catalog API call is missing");
+assert.ok(app.includes('fetch("/api/order"'), "Storefront order API call is missing");
+assert.ok(worker.includes('url.pathname === "/api/products"'), "Worker products route is missing");
+assert.ok(worker.includes('url.pathname === "/api/order"'), "Worker order route is missing");
+assert.ok(worker.includes('url.pathname === "/api/catalog-import-start"'), "Protected import-start route is missing");
+assert.ok(worker.includes('url.pathname === "/api/catalog-import-batch"'), "Protected import-batch route is missing");
+assert.ok(importer.includes('"x-catalog-import-key": KEY'), "Importer authorization header does not match Worker");
+assert.ok(importer.includes('"/api/catalog-import-start"'), "Importer does not start or resume a sync run");
+assert.ok(importer.includes('"/api/catalog-import-batch"'), "Importer does not send catalog batches");
+assert.ok(statusPage.includes("/api/ready-check"), "Catalog status page does not check Worker readiness");
+assert.ok(!statusPage.includes("/api/catalog-import?"), "Status page still calls the retired Worker importer");
+assert.ok(worker.includes("supplierApiCallsEnabled: false"), "Manual supplier-order mode must remain disabled");
+assert.ok(privacy.includes("@VartoOrders_bot"), "Privacy page must show the store contact");
+assert.ok(returns.includes("@VartoOrders_bot"), "Returns page must show the store contact");
+
+console.log("Project checks passed: required files, storefront selectors/assets, API routes, importer auth, status page, and manual-order safeguards.");
