@@ -1,4 +1,4 @@
-name: Check store readiness # progress probe 6
+name: Check store readiness
 on:
   push:
     branches: [main]
@@ -17,24 +17,76 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check live Worker readiness and storefront assets
+      - name: Check live catalog, product detail, category isolation and storefront
         run: |
           node --input-type=module <<'NODE'
           const base = "https://divine-hat-e7ac.varto-shop.workers.dev";
-          for (const path of ["/api/ready-check", "/api/feed-range-check", "/api/categories", "/api/products?limit=5"]) {
-            const response = await fetch(base + path, { cache: "no-store" });
-            const body = await response.text();
-            console.log(path, "HTTP", response.status, body.slice(0, 5000));
-            if (!response.ok) process.exitCode = 1;
+          const readyResponse = await fetch(base + "/api/ready-check", { cache: "no-store" });
+          const ready = await readyResponse.json();
+          console.log("READY", readyResponse.status, JSON.stringify(ready));
+          if (!readyResponse.ok || !ready.readyForStorefront || !ready.readyToReceiveManualOrders) process.exitCode = 1;
+
+          const categoryResponse = await fetch(base + "/api/categories", { cache: "no-store" });
+          const categoryData = await categoryResponse.json();
+          const categories = Array.isArray(categoryData.categories) ? categoryData.categories : [];
+          console.log("CATEGORIES", categoryResponse.status, JSON.stringify({
+            count: categories.length,
+            rootCount: categories.filter(x => !String(x.path).includes(" / ")).length,
+            sample: categories.slice(0, 12).map(x => x.path)
+          }));
+          if (!categoryResponse.ok || categoryData.status !== "ok" || !categories.length) process.exitCode = 1;
+
+          const productResponse = await fetch(base + "/api/products?limit=5", { cache: "no-store" });
+          const productData = await productResponse.json();
+          const sample = productData.products?.[0];
+          console.log("PRODUCTS", productResponse.status, JSON.stringify({
+            sample: sample ? { id: sample.id, name: sample.name, categoryPath: sample.categoryPath, image: Boolean(sample.image), stock: sample.stock } : null,
+            hasMore: productData.hasMore
+          }));
+          if (!productResponse.ok || productData.status !== "ok" || !sample) process.exitCode = 1;
+
+          if (sample) {
+            const detailResponse = await fetch(base + "/api/product?id=" + encodeURIComponent(sample.id), { cache: "no-store" });
+            const detailData = await detailResponse.json();
+            const detail = detailData.product || {};
+            const images = Array.isArray(detail.images) ? detail.images : [];
+            console.log("PRODUCT_DETAIL", detailResponse.status, JSON.stringify({
+              id: detail.id,
+              images: images.length,
+              descriptionCharacters: String(detail.description || "").length,
+              categoryPath: detail.categoryPath,
+              stock: detail.stock
+            }));
+            if (!detailResponse.ok || detailData.status !== "ok" || detail.id !== sample.id) process.exitCode = 1;
+
+            if (sample.categoryPath) {
+              const query = new URLSearchParams({ limit: "10", categoryPath: sample.categoryPath });
+              const filteredResponse = await fetch(base + "/api/products?" + query, { cache: "no-store" });
+              const filteredData = await filteredResponse.json();
+              const isolated = (filteredData.products || []).every(p =>
+                p.categoryPath === sample.categoryPath || String(p.categoryPath || "").startsWith(sample.categoryPath + " / ")
+              );
+              console.log("CATEGORY_FILTER", filteredResponse.status, JSON.stringify({
+                requested: sample.categoryPath,
+                returned: filteredData.products?.length || 0,
+                isolated
+              }));
+              if (!filteredResponse.ok || !isolated) process.exitCode = 1;
+            }
           }
+
           const home = await fetch(base + "/?check=" + Date.now(), { cache: "no-store" });
           const html = await home.text();
-          console.log("/ homepage HTTP", home.status, JSON.stringify({
+          console.log("HOMEPAGE", home.status, JSON.stringify({
             menu: html.includes('id="navToggle"'),
             categorySearch: html.includes('id="categorySearch"'),
-            catalogIntro: html.includes('class="catalog-intro"')
+            catalogIntroRemoved: !html.includes('class="catalog-intro"')
           }));
+          if (!home.ok || !html.includes('id="navToggle"') || !html.includes('id="categorySearch"')) process.exitCode = 1;
+
           const cssResponse = await fetch(base + "/style.css", { cache: "no-store" });
           const css = await cssResponse.text();
-          console.log("/style.css HTTP", cssResponse.status, "fourColumnMobile", /@media\s*\(max-width:\s*600px\)[\s\S]*?repeat\(4,minmax\(0,1fr\)\)/.test(css));
+          const fourColumns = /@media\\s*\\(max-width:\\s*600px\\)[\\s\\S]*?repeat\\(4,minmax\\(0,1fr\\)\\)/.test(css);
+          console.log("MOBILE_GRID", cssResponse.status, "fourColumns", fourColumns);
+          if (!cssResponse.ok || !fourColumns) process.exitCode = 1;
           NODE
