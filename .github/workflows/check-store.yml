@@ -69,7 +69,8 @@ jobs:
               console.log("CATEGORY_FILTER", filteredResponse.status, JSON.stringify({
                 requested: sample.categoryPath,
                 returned: filteredData.products?.length || 0,
-                isolated
+                isolated,
+                error: filteredData.message || null
               }));
               if (!filteredResponse.ok || !isolated) process.exitCode = 1;
             }
