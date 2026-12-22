@@ -18,3 +18,5 @@ jobs:
         run: node --check worker.js
       - name: Check storefront script syntax
         run: node --check app.js
+      - name: Check catalog importer syntax
+        run: node --check scripts/import-catalog.mjs
