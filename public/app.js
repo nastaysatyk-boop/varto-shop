@@ -40,7 +40,7 @@ async function loadProducts(reset=false){
  const controller=new AbortController();
  requestController=controller;loading=true;if(products.length)updateCatalogControls();else drawProducts();
  try{
-  const r=await fetch("/api/products?offset="+nextOffset+"&limit=24&category="+encodeURIComponent(chosen)+"&q="+encodeURIComponent(searchTerm),{signal:controller.signal});
+  const r=await fetch("/api/products?offset="+nextOffset+"&limit=24&category="+encodeURIComponent(chosen)+"&q="+encodeURIComponent(searchTerm),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])});
   const data=await r.json();if(!r.ok||data.status!=="ok")throw Error(data.message||"Не вдалося завантажити каталог");
   if(generation!==requestGeneration)return;
   products.push(...data.products);nextOffset=data.nextOffset;hasMore=data.hasMore;loadError="";
@@ -71,7 +71,7 @@ async function openProduct(p){
  $("#detailAdd").dataset.add=p.id; $("#detailAdd").disabled=true;
  if(!dialog.open)dialog.showModal();
  try {
-  const response=await fetch("/api/product?id="+encodeURIComponent(p.id),{cache:"no-store"});
+  const response=await fetch("/api/product?id="+encodeURIComponent(p.id),{cache:"no-store",signal:AbortSignal.timeout(20000)});
   const result=await response.json();
   if(generation!==detailGeneration||!dialog.open)return;
   if(!response.ok||result.status!=="ok")throw new Error(result.message||"Не вдалося завантажити товар");
