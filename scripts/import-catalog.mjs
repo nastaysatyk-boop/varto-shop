@@ -28,7 +28,7 @@ function cleanOffer(raw, categories) {
   const categoryPath = categories[String(raw.categoryid || raw.categoryId || "")] || "";
   const categoryName = categoryPath.split(" / ").filter(Boolean).at(-1) || "";
   const description = String(raw.description_ua || raw.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 220);
-  const image = String(raw.picture || "").trim().split(/\s+/)[0] || "";
+  const image = JSON.stringify([...new Set(String(raw.picture || "").split("\\n").map(x => x.trim()).filter(x => /^https:\/\//i.test(x)))]);
   if (!id || !name || !Number.isFinite(price) || price <= 0) return null;
   return {
     id, name, price, stock, category: shopCategory(categoryPath, name),
@@ -136,9 +136,11 @@ async function main() {
       currentOffer = { id: String(node.attributes.id || "") };
     } else if (currentOffer && !activeField) {
       activeField = tag;
-      if (tag === "picture" && currentOffer.picture !== undefined) {
-        activeField = "__skip_picture";
-      } else if (currentOffer[activeField] === undefined) {
+      if (tag === "picture") {
+        if (currentOffer.picture === undefined) currentOffer.picture = "";
+        else currentOffer.picture += "\\n";
+      }
+      if (currentOffer[activeField] === undefined) {
         currentOffer[activeField] = "";
       }
     }
@@ -146,7 +148,7 @@ async function main() {
 
   parser.on("text", value => {
     if (currentCategory) currentCategory.text += value;
-    else if (currentOffer && activeField && activeField !== "__skip_picture") currentOffer[activeField] += value;
+    else if (currentOffer && activeField && true) currentOffer[activeField] += value;
   });
   parser.on("cdata", value => {
     if (currentCategory) currentCategory.text += value;
@@ -161,7 +163,7 @@ async function main() {
         if (currentCategory.parent) parents[currentCategory.id] = currentCategory.parent;
       }
       currentCategory = null;
-    } else if (currentOffer && (tag === activeField || (activeField === "__skip_picture" && tag === "picture"))) {
+    } else if (currentOffer && (tag === activeField || false)) {
       activeField = null;
     } else if (tag === "offer" && currentOffer) {
       offerIndex++;
