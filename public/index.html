@@ -78,6 +78,15 @@
 <p class="hint">Ми підтвердимо наявність і вартість та зв’яжемося з тобою. Замовлення постачальнику оформлюється після підтвердження вручну.</p>
 </aside>
 
+
+<dialog id="productDialog" class="product-dialog" aria-labelledby="detailTitle">
+  <div class="carthead"><h2 id="detailTitle">Товар</h2><button type="button" id="detailClose" aria-label="Закрити">×</button></div>
+  <div id="detailGallery" class="detail-gallery"></div>
+  <p id="detailDescription" class="detail-description"></p>
+  <p id="detailStock" class="stock"></p>
+  <div class="detail-buy"><strong id="detailPrice"></strong><button id="detailAdd" class="cta" type="button">У кошик</button></div>
+</dialog>
+
 <dialog id="orderDialog">
 <form id="orderForm">
 <div class="carthead"><h2>Оформлення</h2><button type="button" id="dialogClose">×</button></div>
