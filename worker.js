@@ -119,15 +119,15 @@ async function getProducts(url, env) {
     if (categoryPath === "Без категорії") {
       where += " AND (category_path = '' OR category_path IS NULL)";
     } else if (categoryPath) {
-      // Prefix lookup uses the partial category-path index; escape supplier wildcard characters.
-      const categoryPrefix = categoryPath.replace(/[\\%_]/g, ch => "\\" + ch) + " / %";
-      where += " AND (category_path = ? OR category_path LIKE ? ESCAPE '\\')";
-      bindings.push(categoryPath, categoryPrefix);
+      // Use an indexed lexical prefix range instead of LIKE to avoid SQLite pattern complexity.
+      const childPrefix = categoryPath + " / ";
+      where += " AND (category_path = ? OR (category_path >= ? AND category_path < ?))";
+      bindings.push(categoryPath, childPrefix, childPrefix + String.fromCodePoint(0x10FFFF));
     } else if (category !== "all") {
       where += " AND category = ?";
       bindings.push(category);
     }
-    if (search) { where += " AND name LIKE ? ESCAPE '\\'"; bindings.push("%" + search + "%"); }
+    if (search) { where += " AND instr(lower(name), lower(?)) > 0"; bindings.push(search); }
     const sql = "SELECT id, name, price, stock, category, category_name AS categoryName, category_path AS categoryPath, CASE WHEN json_valid(image) THEN json_extract(image, '$[0]') ELSE image END AS image, vendor FROM products WHERE " + where + " ORDER BY name, id LIMIT ? OFFSET ?";
     bindings.push(limit, offset);
     const result = await env.DB.prepare(sql).bind(...bindings).all();
