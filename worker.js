@@ -174,48 +174,50 @@ function productDescription(value, name) {
 async function productFeedResponse(request, env) {
   if (!env.DB) return new Response("Catalog database unavailable", {status:503});
   const encoder = new TextEncoder();
-  let cursor = 0;
-  let headerPending = true;
-  let done = false;
+  async function* xmlParts() {
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>\n';
+    let cursor = 0;
+    while (true) {
+      const result = await env.DB.prepare("SELECT rowid AS feed_rowid,id,name,price,stock,image,description,vendor,category_path FROM products WHERE stock > 0 AND price > 0 AND rowid > ? ORDER BY rowid LIMIT 250").bind(cursor).all();
+      const rows = result.results || [];
+      if (!rows.length) break;
+      let chunk = "";
+      for (const p of rows) {
+        cursor = Number(p.feed_rowid);
+        const id = String(p.id || "").trim();
+        const name = String(p.name || "").trim();
+        const price = Number(p.price);
+        const images = productImages(p.image);
+        if (!id || !name || !Number.isFinite(price) || price <= 0 || !images.length) continue;
+        const link = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(id);
+        const description = productDescription(p.description, name);
+        chunk += "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(description) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(images[0]) + "</g:image_link>";
+        for (const extra of images.slice(1,10)) chunk += "<g:additional_image_link>" + xmlEscape(extra) + "</g:additional_image_link>";
+        chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
+        if (String(p.vendor || "").trim()) chunk += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
+        if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
+        chunk += "</item>\n";
+      }
+      if (chunk) yield chunk;
+    }
+    yield "</channel></rss>\n";
+  }
+  const iterator = xmlParts();
   const stream = new ReadableStream({
     async pull(controller) {
-      if (done) return;
       try {
-        if (headerPending) {
-          headerPending = false;
-          controller.enqueue(encoder.encode('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>\n'));
-          return;
-        }
-        const result = await env.DB.prepare("SELECT rowid AS feed_rowid,id,name,price,stock,image,description,vendor,category_path FROM products WHERE stock > 0 AND price > 0 AND rowid > ? ORDER BY rowid LIMIT 400").bind(cursor).all();
-        const rows = result.results || [];
-        if (!rows.length) {
-          done = true;
-          controller.enqueue(encoder.encode("</channel></rss>\n"));
+        const part = await iterator.next();
+        if (part.done) {
           controller.close();
           return;
         }
-        let chunk = "";
-        for (const p of rows) {
-          cursor = Number(p.feed_rowid);
-          const id = String(p.id || "").trim();
-          const name = String(p.name || "").trim();
-          const price = Number(p.price);
-          const images = productImages(p.image);
-          if (!id || !name || !Number.isFinite(price) || price <= 0 || !images.length) continue;
-          const link = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(id);
-          const description = productDescription(p.description, name);
-          chunk += "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(description) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(images[0]) + "</g:image_link>";
-          for (const extra of images.slice(1,10)) chunk += "<g:additional_image_link>" + xmlEscape(extra) + "</g:additional_image_link>";
-          chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
-          if (String(p.vendor || "").trim()) chunk += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
-          if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
-          chunk += "</item>\n";
-        }
-        if (chunk) controller.enqueue(encoder.encode(chunk));
+        controller.enqueue(encoder.encode(part.value));
       } catch (error) {
-        done = true;
         controller.error(error);
       }
+    },
+    async cancel() {
+      if (iterator.return) await iterator.return();
     }
   });
   return new Response(stream, {headers:{"content-type":"application/xml; charset=utf-8","cache-control":"no-store, no-transform","x-content-type-options":"nosniff"}});
