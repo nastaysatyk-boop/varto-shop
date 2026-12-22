@@ -59,7 +59,7 @@ async function loadProducts(reset=false){
  const controller=new AbortController();
  requestController=controller;loading=true;if(products.length)updateCatalogControls();else drawProducts();
  try{
-  const r=await fetch("/api/products?offset="+nextOffset+"&limit=24&category="+encodeURIComponent(chosen)+"&q="+encodeURIComponent(searchTerm),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])});
+  const r=await fetch("/api/products?offset="+nextOffset+"&limit=24&categoryPath="+encodeURIComponent(chosenPath)+"&q="+encodeURIComponent(searchTerm),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])});
   const data=await r.json();if(!r.ok||data.status!=="ok")throw Error(data.message||"Не вдалося завантажити каталог");
   if(generation!==requestGeneration)return;
   products.push(...data.products);nextOffset=data.nextOffset;hasMore=data.hasMore;loadError="";
