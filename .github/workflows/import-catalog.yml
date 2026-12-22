@@ -2,6 +2,8 @@ name: Import supplier catalog
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * *"
 
 permissions:
   contents: read
@@ -20,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - name: Install XML parser
-        run: npm install --no-save sax@1.4.1
+        run: npm install --no-save --no-audit sax@1.4.1
       - name: Verify import secret is configured
         env:
           CATALOG_IMPORT_KEY: ${{ secrets.CATALOG_IMPORT_KEY }}
