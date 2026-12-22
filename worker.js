@@ -150,12 +150,15 @@ async function getProductDetail(url, env) {
 }
 
 function xmlEscape(value) {
+  // XML 1.0 permits only the listed scalar ranges; Unicode plane-ending
+  // noncharacters (FFFE/FFFF) are excluded even in supplementary planes.
   const safe = Array.from(String(value ?? "")).filter(ch => {
     const cp = ch.codePointAt(0);
-    return cp === 0x09 || cp === 0x0A || cp === 0x0D ||
+    const valid = cp === 0x09 || cp === 0x0A || cp === 0x0D ||
       (cp >= 0x20 && cp <= 0xD7FF) ||
       (cp >= 0xE000 && cp <= 0xFFFD) ||
       (cp >= 0x10000 && cp <= 0x10FFFF);
+    return valid && (cp & 0xFFFF) !== 0xFFFE && (cp & 0xFFFF) !== 0xFFFF;
   }).join("");
   return safe.replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[ch]));
 }
