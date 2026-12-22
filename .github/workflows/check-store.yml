@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/check-store.yml"
+      - "public/index.html"
+      - "public/style.css"
+      - "public/app.js"
   workflow_dispatch:
   schedule:
     - cron: "*/5 * * * *"
