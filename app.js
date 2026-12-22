@@ -7,7 +7,7 @@ function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt
 function safeImage(s){try{const u=new URL(String(s||""));return u.protocol==="https:"?u.href:""}catch{return ""}}
 function drawCats(){$("#categories").innerHTML=cats.map(([id,ico,label])=>`<button class="cat ${chosen===id?"active":""}" data-cat="${id}"><span>${ico}</span><b>${label}</b></button>`).join("")}
 function productCard(p){
- return `<article class="product"><div class="visual">${safeImage(p.image)?`<img src="${esc(safeImage(p.image))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:"✳"}</div><h3>${esc(p.name)}</h3><p>${esc(p.description||p.categoryName||"")}</p><b>${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності: "+p.stock:"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></article>`;
+ return `<article class="product" data-open="${esc(p.id)}" tabindex="0" role="button" aria-label="Відкрити товар: ${esc(p.name)}"><div class="visual">${safeImage(p.image)?`<img src="${esc(safeImage(p.image))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:"✳"}</div><div class="product-copy"><h3>${esc(p.name)}</h3><b class="product-price">${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності":"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></div></article>`;
 }
 function updateCatalogControls(){
  $("#catalogTitle").textContent=searchTerm?`Результати пошуку: ${searchTerm}`:chosen==="all"?"Товари":cats.find(c=>c[0]===chosen)[2];
@@ -59,7 +59,32 @@ function drawCart(){try{localStorage.setItem("varto_cart_v1",JSON.stringify(cart
 function openCart(){$("#cart").classList.add("open");$("#shade").hidden=false}function closeCart(){$("#cart").classList.remove("open");$("#shade").hidden=true}
 $("#categories").addEventListener("click",e=>{const b=e.target.closest("[data-cat]");if(b){chosen=b.dataset.cat;drawCats();loadProducts(true)}});
 $("#productSearch").addEventListener("input",e=>{searchTerm=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadProducts(true),350)});
-$("#products").addEventListener("click",e=>{const retry=e.target.closest("[data-retry]");if(retry){loadProducts(true);return}const b=e.target.closest("[data-add]");if(!b)return;const p=products.find(x=>x.id===b.dataset.add);if(!p||p.stock<=0)return;const old=cart.find(x=>x.id===p.id);if(old){if(old.qty<Math.min(p.stock,99))old.qty++;else{alert("Для одного товару можна замовити не більше 99 одиниць.");return}}else{if(cart.length>=20){alert("В одному замовленні можна додати не більше 20 різних товарів.");return}cart.push({...p,qty:1})}drawCart();openCart()});
+async function openProduct(id){
+ const dialog=$("#productDialog"),body=$("#productDetail");
+ body.innerHTML='<div class="detail-loading">Завантажуємо повну інформацію про товар…</div>';
+ dialog.showModal();
+ try{
+  const response=await fetch("/api/product?id="+encodeURIComponent(id));
+  const data=await response.json();
+  if(!response.ok||data.status!=="ok")throw Error(data.message||"Не вдалося відкрити товар.");
+  const p=data.product,images=(p.images||[]).map(safeImage).filter(Boolean);
+  let active=0;
+  const render=()=>{
+   const image=images[active]||"";
+   body.innerHTML=`<div class="detail-layout"><div class="detail-gallery"><div class="detail-main-image">${image?`<img src="${esc(image)}" alt="${esc(p.name)}" decoding="async">`:"✳"}</div>${images.length>1?`<div class="detail-thumbs">${images.map((src,i)=>`<button type="button" data-photo="${i}" class="${i===active?"active":""}" aria-label="Фото ${i+1}"><img src="${esc(src)}" alt="" loading="lazy"></button>`).join("")}</div><div class="detail-photo-controls"><button type="button" data-prev ${active===0?"disabled":""}>← Попереднє</button><span>${active+1} / ${images.length}</span><button type="button" data-next ${active===images.length-1?"disabled":""}>Наступне →</button></div>`:""}</div><div class="detail-info"><small>${esc(p.categoryPath||p.categoryName||"Каталог ВАРТО")}</small><h2>${esc(p.name)}</h2><div class="detail-price">${Number(p.price).toLocaleString("uk-UA")} грн</div><p class="detail-stock">${p.stock>0?"В наявності":"Немає в наявності"}</p><button type="button" class="detail-add" data-detail-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>Додати в кошик</button><h3>Опис товару</h3><div class="detail-description">${p.description?esc(p.description).replace(/\n/g,"<br>"):"Опис від постачальника не надано."}</div><div class="detail-specs"><div><span>Категорія</span><b>${esc(p.categoryPath||p.categoryName||"—")}</b></div><div><span>Постачальник</span><b>${esc(p.vendor||"—")}</b></div><div><span>Код товару</span><b>${esc(p.id)}</b></div><div><span>Залишок</span><b>${Number(p.stock)||0}</b></div></div></div></div>`;
+  };
+  render();
+  body.onclick=e=>{
+   const photo=e.target.closest("[data-photo]"),prev=e.target.closest("[data-prev]"),next=e.target.closest("[data-next]"),add=e.target.closest("[data-detail-add]");
+   if(photo){active=Number(photo.dataset.photo);render()}
+   else if(prev&&active>0){active--;render()}
+   else if(next&&active<images.length-1){active++;render()}
+   else if(add){const product=products.find(x=>x.id===id)||{id:p.id,name:p.name,price:Number(p.price),stock:Number(p.stock)};const existing=cart.find(x=>x.id===id);if(existing){if(existing.qty>=Math.min(existing.stock,99)){alert("Досягнуто максимальної кількості.");return}existing.qty++}else{if(cart.length>=20){alert("В одному замовленні можна додати не більше 20 різних товарів.");return}cart.push({...product,id:p.id,name:p.name,price:Number(p.price),stock:Number(p.stock),qty:1})}drawCart();dialog.close();openCart()}
+  };
+ }catch(error){body.innerHTML=`<div class="empty">${esc(error.message||"Помилка завантаження товару.")}</div>`}
+}
+$("#products").addEventListener("click",e=>{const retry=e.target.closest("[data-retry]");if(retry){loadProducts(true);return}const b=e.target.closest("[data-add]");if(b){const p=products.find(x=>x.id===b.dataset.add);if(!p||p.stock<=0)return;const old=cart.find(x=>x.id===p.id);if(old){if(old.qty<Math.min(p.stock,99))old.qty++;else{alert("Для одного товару можна замовити не більше 99 одиниць.");return}}else{if(cart.length>=20){alert("В одному замовленні можна додати не більше 20 різних товарів.");return}cart.push({...p,qty:1})}drawCart();openCart();return}const card=e.target.closest("[data-open]");if(card)openProduct(card.dataset.open)});
+$("#products").addEventListener("keydown",e=>{const card=e.target.closest("[data-open]");if(card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openProduct(card.dataset.open)}});
 $("#cartLines").addEventListener("click",e=>{const del=e.target.closest("[data-del]");if(del){cart=cart.filter(x=>x.id!==del.dataset.del);drawCart();return}const qty=e.target.closest("[data-qty]");if(qty){const item=cart.find(x=>x.id===qty.dataset.id);if(!item)return;item.qty=Math.max(0,Math.min(item.stock,99,item.qty+Number(qty.dataset.qty)));if(item.qty===0)cart=cart.filter(x=>x.id!==item.id);drawCart()}});
 $("#loadMore").addEventListener("click",()=>loadProducts());
 // Наступна партія завантажується лише після натискання кнопки — це не створює зайвих запитів і не витрачає трафік.
@@ -94,4 +119,5 @@ $("#orderForm").addEventListener("submit",async e=>{
  }catch(err){$("#status").textContent=err.message}
  finally{orderSubmitting=false;if(btn)btn.disabled=false}
 });
+$("#productDialogClose").onclick=()=>$("#productDialog").close();
 drawCats();drawProducts();drawCart();loadProducts(true);
