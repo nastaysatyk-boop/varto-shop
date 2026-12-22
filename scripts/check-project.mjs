@@ -35,8 +35,12 @@ for (const path of ["privacy.html", "returns.html"]) {
 }
 assert.ok(css.includes("@media(max-width:700px)"), "Responsive mobile styles are missing");
 assert.ok(ids.includes("productDialog") && ids.includes("detailGallery") && ids.includes("detailDescription"), "Product detail dialog and gallery are missing");
-assert.ok(app.includes('$("#productDialog").showModal()'), "Product cards do not open the product detail dialog");
-assert.ok(app.includes("p.images?.length?p.images"), "Product detail dialog does not use the full photo gallery");
+assert.ok(app.includes('if(!dialog.open)dialog.showModal()'), "Product cards do not open the product detail dialog");
+assert.ok(app.includes('fetch("/api/product?id="'), "Product detail dialog must fetch full details on demand");
+assert.ok(app.includes("full.images"), "Product detail dialog does not render the full photo gallery");
+assert.ok(worker.includes('url.pathname === "/api/product"'), "Worker product detail route is missing");
+assert.ok(worker.includes("image, vendor FROM products"), "Catalog list query must omit full descriptions");
+assert.ok(app.includes("limit=24&category="), "Initial catalog page must load 24 lightweight products");
 assert.ok(app.includes('fetch("/api/products?'), "Storefront catalog API call is missing");
 assert.ok(app.includes('fetch("/api/order"'), "Storefront order API call is missing");
 assert.ok(worker.includes('url.pathname === "/api/products"'), "Worker products route is missing");
@@ -59,6 +63,8 @@ assert.ok(!statusPage.includes("/api/catalog-import?"), "Status page still calls
 assert.ok(worker.includes("supplierApiCallsEnabled: false"), "Manual supplier-order mode must remain disabled");
 assert.ok(worker.includes("new TextEncoder().encode(rawBody).byteLength > 32768"), "Order request body size limit is missing");
 assert.ok(worker.includes('new TextEncoder().encode(rawBody).byteLength > 180000'), "Catalog batch body size limit is missing");
+assert.ok(importer.includes("BATCH_SIZE = 5"), "Catalog batches must be small enough for full photo galleries and descriptions");
+assert.ok(worker.includes("JSON.stringify(safe)"), "Catalog image URLs must be stored as valid JSON without truncating the JSON string");
 assert.ok(worker.includes('statusRow?.value !== "in_progress" || !activeToken'), "Catalog batches must require an active import run");
 assert.ok(worker.includes('!syncToken || syncToken !== activeToken'), "Catalog batches must require the active sync token");
 assert.ok(worker.includes("Не надсилай його повторно"), "Ambiguous Telegram delivery must prevent duplicate order submissions");
