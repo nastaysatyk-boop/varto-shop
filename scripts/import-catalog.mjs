@@ -95,6 +95,7 @@ async function main() {
   const syncToken = String(startState.syncToken || "");
   if (!Number.isSafeInteger(startCursor) || startCursor < 0) throw new Error("Saved import cursor is invalid");
   console.log(startState.resumed ? "Resuming" : "Starting fresh", "from feed position:", startCursor, "Existing products:", ready.productCount);
+  if (startState.restarted) console.log("Recovered empty interrupted import; restarting from feed position 0.");
 
   const feed = await fetch(FEED_URL);
   if (!feed.ok || !feed.body) throw new Error("Supplier feed HTTP " + feed.status);
