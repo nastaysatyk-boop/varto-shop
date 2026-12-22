@@ -63,7 +63,9 @@ $("#products").addEventListener("click",e=>{const retry=e.target.closest("[data-
 $("#cartLines").addEventListener("click",e=>{const del=e.target.closest("[data-del]");if(del){cart=cart.filter(x=>x.id!==del.dataset.del);drawCart();return}const qty=e.target.closest("[data-qty]");if(qty){const item=cart.find(x=>x.id===qty.dataset.id);if(!item)return;item.qty=Math.max(0,Math.min(item.stock,99,item.qty+Number(qty.dataset.qty)));if(item.qty===0)cart=cart.filter(x=>x.id!==item.id);drawCart()}});
 $("#loadMore").addEventListener("click",()=>loadProducts());
 // Наступна партія завантажується лише після натискання кнопки — це не створює зайвих запитів і не витрачає трафік.
-$("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;$("#checkout").onclick=()=>{if(!cart.length)return;closeCart();$("#status").textContent="";$("#orderDialog").showModal()};$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
+$("#cartOpen").onclick=openCart;$("#cartClose").onclick=closeCart;
+$("#navToggle").addEventListener("click",()=>{const nav=$("#mainNav"),open=nav.classList.toggle("open");$("#navToggle").setAttribute("aria-expanded",String(open));$("#navToggle").setAttribute("aria-label",open?"Закрити меню":"Відкрити меню")});
+$("#mainNav").addEventListener("click",e=>{if(e.target.closest("a")){$("#mainNav").classList.remove("open");$("#navToggle").setAttribute("aria-expanded","false");$("#navToggle").setAttribute("aria-label","Відкрити меню")}});$("#checkout").onclick=()=>{if(!cart.length)return;closeCart();$("#status").textContent="";$("#orderDialog").showModal()};$("#shade").onclick=closeCart;$("#dialogClose").onclick=()=>$("#orderDialog").close();$("#year").textContent=new Date().getFullYear();
 let orderSubmitting=false;
 $("#orderForm").addEventListener("submit",async e=>{
  e.preventDefault();if(!cart.length||orderSubmitting)return;
