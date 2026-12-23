@@ -75,3 +75,5 @@ header #cartOpen{margin-left:auto}
 .menu-bottom{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
 .catalog-intro{font-size:13px;color:var(--muted);margin:0 0 18px}
 @media(max-width:700px){header{gap:12px}#mainNav{top:72px;left:0;width:min(390px,96vw)}}
+
+#status:empty{display:none}#status.success{display:block;margin:18px 0 4px;padding:18px;border:1px solid #b7c9a7;border-radius:10px;background:#eef4e8;color:#294b31;font-size:15px;font-weight:700;line-height:1.6}
