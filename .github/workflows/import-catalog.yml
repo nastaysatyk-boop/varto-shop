@@ -36,6 +36,35 @@ jobs:
             echo "GitHub Actions secret CATALOG_IMPORT_KEY is missing. No feed was downloaded and no catalog data was changed."
             exit 1
           fi
+      - name: Probe DROPS feed byte-range support
+        run: |
+          node --input-type=module <<'NODE'
+          const url = "https://drops.in.ua/feed/235563f1cc070d84/all/prom.xml";
+          const headers = { "accept-encoding": "identity" };
+          const firstResponse = await fetch(url, { headers: { ...headers, range: "bytes=0-0" }, signal: AbortSignal.timeout(30000) });
+          const firstLength = firstResponse.headers.get("content-length");
+          const firstEtag = firstResponse.headers.get("etag");
+          const firstReader = firstResponse.body?.getReader();
+          const first = firstReader ? await firstReader.read() : { value: null };
+          console.log("DROPS_BYTE_ZERO_PROBE", JSON.stringify({
+            status: firstResponse.status,
+            contentLength: firstLength,
+            contentRange: firstResponse.headers.get("content-range"),
+            acceptRanges: firstResponse.headers.get("accept-ranges"),
+            etag: firstEtag,
+            firstChunkBytes: first.value?.byteLength || 0
+          }));
+          await firstReader?.cancel().catch(() => {});
+          const nextResponse = await fetch(url, { headers: { ...headers, range: "bytes=1-1048576", ...(firstEtag ? { "if-range": firstEtag } : {}) }, signal: AbortSignal.timeout(30000) });
+          console.log("DROPS_BYTE_ONE_RANGE_PROBE", JSON.stringify({
+            status: nextResponse.status,
+            contentLength: nextResponse.headers.get("content-length"),
+            contentRange: nextResponse.headers.get("content-range"),
+            acceptRanges: nextResponse.headers.get("accept-ranges"),
+            etag: nextResponse.headers.get("etag")
+          }));
+          await nextResponse.body?.cancel().catch(() => {});
+          NODE
       - name: Import supplier feed in safe batches
         env:
           CATALOG_IMPORT_KEY: ${{ secrets.CATALOG_IMPORT_KEY }}
