@@ -33,6 +33,16 @@ jobs:
             signature: Array.from(imageProxyBytes.slice(0, 4))
           }));
           if (!imageProxyResponse.ok || !imageProxyType.startsWith("image/") || imageProxyBytes.length < 100) process.exitCode = 1;
+          const imageProxyUrl = base + "/merchant-image?src=" + encodeURIComponent("https://drops.in.ua/img/p/345854918/0.jpg");
+          const imageProxyResponse = await fetch(imageProxyUrl, { signal: AbortSignal.timeout(20000) });
+          const imageProxyType = imageProxyResponse.headers.get("content-type") || "";
+          const imageProxyBytes = new Uint8Array(await imageProxyResponse.arrayBuffer());
+          console.log("IMAGE_PROXY", imageProxyResponse.status, JSON.stringify({
+            contentType: imageProxyType,
+            bytes: imageProxyBytes.length,
+            signature: Array.from(imageProxyBytes.slice(0, 4))
+          }));
+          if (!imageProxyResponse.ok || !imageProxyType.startsWith("image/") || imageProxyBytes.length < 100) process.exitCode = 1;
           const readyResponse = await fetch(base + "/api/ready-check", { cache: "no-store" });
           const ready = await readyResponse.json();
           console.log("READY", readyResponse.status, JSON.stringify(ready));
