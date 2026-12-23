@@ -657,6 +657,21 @@ export default {
       await env.DB.batch(statements);
       return Response.json({status:"ok", imported:clean.length, nextOffset, complete:data.complete === true},{headers:{"cache-control":"no-store"}});
     }
+    if (url.pathname === "/api/merchant-export" && request.method === "GET") {
+      if (!env.DB || !env.CATALOG_IMPORT_KEY) return Response.json({status:"error",message:"Export is not configured."},{status:503});
+      if ((request.headers.get("x-catalog-import-key") || "") !== env.CATALOG_IMPORT_KEY) return Response.json({status:"error",message:"Доступ заборонено."},{status:403});
+      const after = Number(url.searchParams.get("after") || 0);
+      if (!Number.isSafeInteger(after) || after < 0) return Response.json({status:"error",message:"Некоректний курсор."},{status:400});
+      const limit = 100;
+      try {
+        const result = await env.DB.prepare("SELECT rowid AS feed_rowid,id,name,price,stock,image,description,vendor,category_path FROM products WHERE stock > 0 AND price > 0 AND rowid > ? ORDER BY rowid LIMIT ?").bind(after,limit).all();
+        const products = result.results || [];
+        const nextCursor = products.length ? Number(products[products.length - 1].feed_rowid) : after;
+        return Response.json({status:"ok",products,nextCursor,complete:products.length < limit},{headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
+      } catch(error) {
+        return Response.json({status:"error",message:"Не вдалося прочитати каталог для експорту: "+String(error?.message||error)},{status:500});
+      }
+    }
     if (url.pathname === "/merchant-feed.xml" && request.method === "GET") return productFeedResponse(request, env);
     if (url.pathname.startsWith("/product/") && request.method === "GET") return productLandingResponse(decodeURIComponent(url.pathname.slice("/product/".length)), env);
     if (url.pathname === "/api/categories" && request.method === "GET") {
