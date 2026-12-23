@@ -563,8 +563,10 @@ export default {
       checks.feedReady = feedReady;
       checks.feedHttpStatus = feedStatus;
       checks.catalogReady = databaseReady && availableProductCount > 0 && importStatus === "complete";
-      checks.readyForStorefront = checks.catalogReady;
-      checks.readyToReceiveManualOrders = checks.catalogReady && telegramReady && telegramRecipientReady;
+      // A partial catalog can still serve existing in-stock products and accept manual orders.
+      // Keep full-catalog completion separate from basic storefront/order availability.
+      checks.readyForStorefront = databaseReady && availableProductCount > 0;
+      checks.readyToReceiveManualOrders = databaseReady && availableProductCount > 0 && telegramReady && telegramRecipientReady;
       return Response.json(checks, { headers: { "cache-control": "no-store" } });
     }
     if (url.pathname === "/api/feed-range-check") {
