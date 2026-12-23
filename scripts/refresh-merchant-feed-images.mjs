@@ -67,3 +67,5 @@ console.log("MERCHANT_FEED_IMAGE_REFRESH_OK", JSON.stringify({
   existingProxyLinks: alreadyProxy,
   output: outputPath
 }));
+
+// Re-publish the existing feed with the deployed DROPS image proxy; this path avoids D1 reads.
