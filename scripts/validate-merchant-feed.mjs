@@ -70,3 +70,5 @@ if (parserError) {
   await reader.cancel().catch(() => {});
   console.log("XML_PARTIAL_NO_ERROR", JSON.stringify({ bytesRead, maxBytes, root, channel, itemCount, note: "No XML parser error in the inspected prefix; full feed was not downloaded." }));
 }
+
+// Keep this file as the trigger target for the live Merchant XML validation workflow.
