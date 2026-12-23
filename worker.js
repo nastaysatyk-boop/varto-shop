@@ -571,7 +571,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
     if (url.pathname === "/api/config-check") return Response.json({ status: "ok", telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), dropsConfigured: Boolean(env.DROPS_API_TOKEN) });
-    if (url.pathname === "/api/ready-check") return cachedApiResponse(request, 300, async () => {
+    if (url.pathname === "/api/ready-check") {
       const checks = { orderMode: "manual_telegram", supplierApiCallsEnabled: false, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), databaseConfigured: Boolean(env.DB) };
       let databaseReady = false, productCount = null, availableProductCount = null, importStatus = null, importCursor = null, databaseError = null;
       if (env.DB) {
@@ -627,7 +627,7 @@ export default {
       checks.readyForStorefront = databaseReady && availableProductCount > 0;
       checks.readyToReceiveManualOrders = databaseReady && availableProductCount > 0 && telegramReady && telegramRecipientReady;
       return Response.json(checks, { status: databaseReady ? 200 : 503, headers: { "cache-control": "no-store" } });
-    });
+    }
     if (url.pathname === "/api/feed-range-check") {
       try {
         const probe = await fetch(FEED_URL, { headers: { Range: "bytes=0-0" } });
