@@ -39,6 +39,18 @@ function imagesOf(value) {
     return /^https:\/\//i.test(String(value || "")) ? [String(value)] : [];
   }
 }
+
+function merchantImageUrl(value) {
+  const source = String(value || "");
+  try {
+    const parsed = new URL(source);
+    if (parsed.protocol === "https:" && parsed.hostname === "drops.in.ua" && parsed.pathname.startsWith("/img/p/")) {
+      return base + "/merchant-image?src=" + encodeURIComponent(parsed.href);
+    }
+  } catch {}
+  return source;
+}
+
 function descriptionOf(value, name) {
   const clean = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim();
   return (clean || ("Товар «" + name + "» в інтернет-магазині ВАРТО. Перед замовленням ми підтвердимо наявність і вартість.")).slice(0, 4500);
@@ -53,8 +65,8 @@ function itemXml(p) {
     return "";
   }
   const link = base + "/product/" + encodeURIComponent(id);
-  let xml = "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(descriptionOf(p.description, name)) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(images[0]) + "</g:image_link>";
-  for (const image of images.slice(1,10)) xml += "<g:additional_image_link>" + xmlEscape(image) + "</g:additional_image_link>";
+  let xml = "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(descriptionOf(p.description, name)) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(merchantImageUrl(images[0])) + "</g:image_link>";
+  for (const image of images.slice(1,10)) xml += "<g:additional_image_link>" + xmlEscape(merchantImageUrl(image)) + "</g:additional_image_link>";
   xml += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
   if (String(p.vendor || "").trim()) xml += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
   if (String(p.category_path || "").trim()) xml += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
