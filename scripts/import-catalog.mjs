@@ -68,7 +68,7 @@ function buildCategoryPaths(categories, parents) {
       path.unshift(categories[parent]);
       parent = parents[parent];
     }
-    categories[id] = path.join(" / ");
+    categories[id] = path.filter((part, index) => index === 0 || part !== path[index - 1]).join(" / ");
   }
 }
 
