@@ -102,11 +102,21 @@ async function* xmlDocument() {
 await pipeline(Readable.from(xmlDocument()), createWriteStream(rawPath));
 
 let parsedItems = 0;
-const parser = sax.createStream(true, { trim: false, normalize: false });
-parser.on("opentag", node => {
+let parseError = null;
+const parser = sax.parser(true, { trim: false, normalize: false });
+parser.onopentag = node => {
   if (String(node.name).toLowerCase() === "item") parsedItems++;
-});
-await pipeline(createReadStream(rawPath), parser);
+};
+parser.onerror = error => { parseError = error; };
+const decoder = new TextDecoder("utf-8", { fatal: true });
+for await (const chunk of createReadStream(rawPath)) {
+  parser.write(decoder.decode(chunk, { stream: true }));
+  if (parseError) throw parseError;
+}
+const decoderTail = decoder.decode();
+if (decoderTail) parser.write(decoderTail);
+parser.close();
+if (parseError) throw parseError;
 if (parsedItems !== itemCount) throw new Error("XML validation item count mismatch: built " + itemCount + ", parsed " + parsedItems + ".");
 
 await pipeline(createReadStream(rawPath), createGzip({ level: 6 }), createWriteStream(gzipPath));
