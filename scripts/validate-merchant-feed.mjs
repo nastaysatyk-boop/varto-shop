@@ -1,7 +1,7 @@
 import sax from "sax";
 
 const url = "https://divine-hat-e7ac.varto-shop.workers.dev/merchant-feed.xml";
-const maxBytes = 12 * 1024 * 1024;
+const maxBytes = 64 * 1024 * 1024;
 const response = await fetch(url, {
   headers: { "user-agent": "VARTO-merchant-feed-validator/1.0", "accept": "application/xml" },
   cache: "no-store",
