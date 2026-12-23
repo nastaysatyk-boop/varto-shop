@@ -230,13 +230,13 @@ async function sitemapResponse(url, env) {
   if (!env.DB) return new Response("Catalog unavailable", { status: 503 });
   const base = "https://divine-hat-e7ac.varto-shop.workers.dev";
   const pageSize = 45000;
-  const pageMatch = url.pathname.match(/^\\/sitemap-products-(\\d+)\\.xml$/);
+  const pageMatch = url.pathname.match(/^\/sitemap-products-(\d+)\.xml$/);
   if (url.pathname === "/sitemap.xml") {
     const row = await env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE stock > 0").first();
     const count = Math.max(0, Number(row?.count || 0));
     const pages = Math.max(1, Math.ceil(count / pageSize));
-    let xml = '<?xml version="1.0" encoding="UTF-8"?>\\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n';
-    for (let i = 1; i <= pages; i++) xml += "<sitemap><loc>" + base + "/sitemap-products-" + i + ".xml</loc></sitemap>\\n";
+    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
+    for (let i = 1; i <= pages; i++) xml += "<sitemap><loc>" + base + "/sitemap-products-" + i + ".xml</loc></sitemap>\n";
     xml += "</sitemapindex>";
     return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
   }
@@ -247,10 +247,10 @@ async function sitemapResponse(url, env) {
   const result = await env.DB.prepare("SELECT id FROM products WHERE stock > 0 ORDER BY rowid LIMIT ? OFFSET ?").bind(pageSize, offset).all();
   const rows = result.results || [];
   if (!rows.length) return new Response("Not found", { status: 404 });
-  let xml = '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n';
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
   for (const row of rows) {
     const loc = base + "/product/" + encodeURIComponent(String(row.id));
-    xml += "<url><loc>" + xmlEscape(loc) + "</loc></url>\\n";
+    xml += "<url><loc>" + xmlEscape(loc) + "</loc></url>\n";
   }
   xml += "</urlset>";
   return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
@@ -702,8 +702,8 @@ export default {
         return Response.json({status:"error",message:"Не вдалося прочитати каталог для експорту: "+String(error?.message||error)},{status:500});
       }
     }
-    if (url.pathname === "/robots.txt" && request.method === "GET") return new Response("User-agent: *\\nAllow: /\\nSitemap: https://divine-hat-e7ac.varto-shop.workers.dev/sitemap.xml\\n", { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
-    if ((url.pathname === "/sitemap.xml" || /^\\/sitemap-products-\\d+\\.xml$/.test(url.pathname)) && request.method === "GET") return sitemapResponse(url, env);
+    if (url.pathname === "/robots.txt" && request.method === "GET") return new Response("User-agent: *\nAllow: /\nSitemap: https://divine-hat-e7ac.varto-shop.workers.dev/sitemap.xml\n", { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+    if ((url.pathname === "/sitemap.xml" || /^\/sitemap-products-\d+\.xml$/.test(url.pathname)) && request.method === "GET") return sitemapResponse(url, env);
     if (url.pathname === "/merchant-feed.xml" && request.method === "GET") return productFeedResponse(request, env);
     if (url.pathname.startsWith("/product/") && request.method === "GET") return productLandingResponse(decodeURIComponent(url.pathname.slice("/product/".length)), env);
     if (url.pathname === "/api/categories" && request.method === "GET") {
