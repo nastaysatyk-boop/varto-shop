@@ -263,7 +263,7 @@ async function main() {
     const decoderTail = decoder.decode();
     if (decoderTail) parser.write(decoderTail);
     const parserFinished = new Promise((resolve, reject) => {
-      parser.once("finish", resolve);
+      parser.once("end", resolve);
       parser.once("error", reject);
     });
     parser.end();
