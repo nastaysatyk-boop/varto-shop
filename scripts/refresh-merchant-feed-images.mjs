@@ -20,7 +20,7 @@ let pending = "";
 const decoder = new StringDecoder("utf8");
 const proxyBase = "https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=";
 function rewrite(text) {
-  return text.replace(/https:\/\/drops\\.in\\.ua\/img\/p\/[^<>"'\\s]+/g, raw => {
+  return text.replace(/https:\/\/drops\.in\.ua\/img\/p\/[^<>"'\s]+/g, raw => {
     const source = raw.replace(/&amp;/g, "&");
     rewritten++;
     return proxyBase + encodeURIComponent(source);
