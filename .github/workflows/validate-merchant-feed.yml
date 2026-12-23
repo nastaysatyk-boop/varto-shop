@@ -1,0 +1,23 @@
+name: Validate Google Merchant XML feed
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/validate-merchant-feed.mjs"
+      - ".github/workflows/validate-merchant-feed.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install XML parser
+        run: npm install --no-save --no-audit --no-fund sax@1.4.1
+      - name: Validate live VARTO merchant feed (bounded)
+        run: node scripts/validate-merchant-feed.mjs
