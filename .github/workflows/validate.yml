@@ -24,5 +24,7 @@ jobs:
         run: node --check public/app.js
       - name: Check catalog importer syntax
         run: node --check scripts/import-catalog.mjs
+      - name: Check Merchant feed builder syntax
+        run: node --check scripts/build-merchant-feed.mjs
       - name: Check storefront and API integration
         run: node scripts/check-project.mjs
