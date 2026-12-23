@@ -127,13 +127,30 @@ async function main() {
   const contentRange = probe.headers.get("content-range") || "";
   const rangeMatch = contentRange.match(/^bytes 0-0\/(\d+)$/);
   const feedETag = probe.headers.get("etag") || "";
-  await probe.body?.cancel().catch(() => {});
-  if (probe.status !== 206 || !rangeMatch) {
-    throw new Error("Supplier feed does not provide a valid byte-range response: HTTP " + probe.status);
+  let feedBytes = 0;
+  let initialByte = null;
+  if (probe.status === 206 && rangeMatch) {
+    feedBytes = Number(rangeMatch[1]);
+    await probe.body?.cancel().catch(() => {});
+  } else if (probe.status === 200 && probe.body) {
+    // DROPS ignores a range beginning at byte zero. Read only the first byte
+    // from that full response, then resume with true byte ranges from offset 1.
+    const contentLength = Number(probe.headers.get("content-length") || 0);
+    const reader = probe.body.getReader();
+    const first = await reader.read();
+    if (!first.value || first.value.byteLength < 1) {
+      await reader.cancel().catch(() => {});
+      throw new Error("Supplier returned an empty feed while probing byte zero.");
+    }
+    initialByte = first.value.slice(0, 1);
+    await reader.cancel().catch(() => {});
+    feedBytes = contentLength;
+  } else {
+    await probe.body?.cancel().catch(() => {});
+    throw new Error("Supplier feed probe failed: HTTP " + probe.status + ", Content-Range " + contentRange);
   }
-  const feedBytes = Number(rangeMatch[1]);
-  if (!Number.isSafeInteger(feedBytes) || feedBytes < 2) throw new Error("Supplier feed size is invalid.");
-  console.log("Supplier feed size:", feedBytes, "bytes; byte-range mode enabled.");
+  if (!Number.isSafeInteger(feedBytes) || feedBytes < 2) throw new Error("Supplier feed size is invalid or missing Content-Length.");
+  console.log("Supplier feed size:", feedBytes, "bytes; byte-range mode enabled.", initialByte ? "Byte zero read from ignored full response." : "");
 
   const parser = sax.createStream(false, { trim: false, normalize: false });
   const categories = {};
@@ -247,6 +264,10 @@ async function main() {
     // The origin inconsistently ignores a large range beginning at byte zero.
     // Fetch byte zero alone, then all remaining ranges start at byte one.
     let byteOffset = 0;
+    if (initialByte) {
+      parser.write(decoder.decode(initialByte, { stream: true }));
+      byteOffset = 1;
+    }
     while (byteOffset < feedBytes) {
       const rangeEnd = byteOffset === 0 ? 0 : Math.min(feedBytes - 1, byteOffset + RANGE_BYTES - 1);
       const expectedLength = rangeEnd - byteOffset + 1;
