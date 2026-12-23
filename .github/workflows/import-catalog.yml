@@ -4,11 +4,10 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/import-catalog.yml'
       - 'scripts/import-catalog.mjs'
   workflow_dispatch:
   schedule:
-    - cron: "0 5 * * *"
+    - cron: "15 0 * * *"
 
 permissions:
   contents: read
