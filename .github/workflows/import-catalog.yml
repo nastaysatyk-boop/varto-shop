@@ -65,6 +65,64 @@ jobs:
           }));
           await nextResponse.body?.cancel().catch(() => {});
           NODE
+      - name: Probe compressed DROPS feed stream
+        run: |
+          node --input-type=module <<'NODE'
+          import https from "node:https";
+          const url = "https://drops.in.ua/feed/235563f1cc070d84/all/prom.xml";
+          const maxBytes = 32 * 1024 * 1024;
+          await new Promise((resolve, reject) => {
+            let received = 0;
+            let completed = false;
+            const req = https.get(url, { headers: { "accept-encoding": "gzip", "user-agent": "VARTO-Catalog-Import/1.0" } }, res => {
+              console.log("DROPS_GZIP_HEADERS", JSON.stringify({
+                status: res.statusCode,
+                contentType: res.headers["content-type"] || null,
+                contentEncoding: res.headers["content-encoding"] || null,
+                contentLength: res.headers["content-length"] || null,
+                acceptRanges: res.headers["accept-ranges"] || null
+              }));
+              res.on("data", chunk => {
+                received += chunk.length;
+                if (received >= maxBytes && !completed) {
+                  completed = true;
+                  console.log("DROPS_GZIP_STREAM_LIMIT", JSON.stringify({ receivedBytes: received, completed: false, note: "Stopped after 32 MiB probe limit." }));
+                  req.destroy();
+                  resolve();
+                }
+              });
+              res.on("end", () => {
+                if (!completed) {
+                  completed = true;
+                  console.log("DROPS_GZIP_STREAM_END", JSON.stringify({ receivedBytes: received, completed: true }));
+                  resolve();
+                }
+              });
+              res.on("error", error => {
+                if (!completed) {
+                  completed = true;
+                  console.log("DROPS_GZIP_STREAM_ERROR", JSON.stringify({ receivedBytes: received, message: error.message }));
+                  resolve();
+                }
+              });
+            });
+            req.on("error", error => {
+              if (!completed) {
+                completed = true;
+                console.log("DROPS_GZIP_REQUEST_ERROR", JSON.stringify({ receivedBytes: received, message: error.message }));
+                resolve();
+              }
+            });
+            req.setTimeout(45000, () => {
+              if (!completed) {
+                completed = true;
+                console.log("DROPS_GZIP_TIMEOUT", JSON.stringify({ receivedBytes: received }));
+                req.destroy();
+                resolve();
+              }
+            });
+          });
+          NODE
       - name: Import supplier feed in safe batches
         env:
           CATALOG_IMPORT_KEY: ${{ secrets.CATALOG_IMPORT_KEY }}
