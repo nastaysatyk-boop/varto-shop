@@ -16,10 +16,12 @@ if (!response.ok || !response.body) {
 }
 
 let rewritten = 0;
+let alreadyProxy = 0;
 let pending = "";
 const decoder = new StringDecoder("utf8");
 const proxyBase = "https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=";
 function rewrite(text) {
+  alreadyProxy += (text.match(/\/merchant-image\?src=/g) || []).length;
   return text.replace(/https:\/\/drops\.in\.ua\/img\/p\/[^<>"'\s]+/g, raw => {
     const source = raw.replace(/&amp;/g, "&");
     rewritten++;
@@ -56,11 +58,12 @@ await pipeline(
   createGzip({ level: 6 }),
   createWriteStream(outputPath)
 );
-if (rewritten < 1000) {
-  throw new Error("Only " + rewritten + " supplier image links were rewritten; refusing to publish an unexpected feed.");
+if (rewritten < 1000 && alreadyProxy < 1000) {
+  throw new Error("Only " + rewritten + " supplier image links were rewritten and " + alreadyProxy + " proxy links were found; refusing to publish an unexpected feed.");
 }
 console.log("MERCHANT_FEED_IMAGE_REFRESH_OK", JSON.stringify({
   source: sourceUrl,
   imageLinksRewritten: rewritten,
+  existingProxyLinks: alreadyProxy,
   output: outputPath
 }));
