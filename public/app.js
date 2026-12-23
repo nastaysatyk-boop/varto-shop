@@ -186,7 +186,7 @@ $("#orderForm").addEventListener("submit",async e=>{
    ({r,j}=await sendOrder());
   }
   if(!r.ok){const diagnostic=[j.error||"Не вдалося надіслати",j.dropsHttpStatus?`HTTP: ${j.dropsHttpStatus}`:"",j.dropsApiStatus?`Статус API: ${j.dropsApiStatus}`:"",j.dropsReason?`Причина DROPS: ${j.dropsReason}`:""].filter(Boolean).join("\n");throw Error(diagnostic)}
-  if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="Замовлення № "+j.orderNumber+" отримано! Ми зв’яжемося з тобою для підтвердження. Постачальнику замовлення ще не відправлено.";try{sessionStorage.removeItem("varto_pending_order_id")}catch{}cart=[];drawCart();form.reset();
+  if(!j.manual)throw Error("Невідомий статус замовлення. Звернись до магазину перед повторною спробою.");$("#status").textContent="✓ ЗАМОВЛЕННЯ ПРИЙНЯТО! Номер: "+j.orderNumber+". Ми зв’яжемося з тобою для підтвердження. Оплата — після узгодження деталей. Замовлення постачальнику ще не відправлено.";$("#status").classList.add("success");$("#status").scrollIntoView({behavior:"smooth",block:"nearest"});try{sessionStorage.removeItem("varto_pending_order_id")}catch{}cart=[];drawCart();form.reset();
  }catch(err){const uncertain=err?.name==="AbortError"||err?.name==="TimeoutError"||err instanceof TypeError;$("#status").textContent=uncertain?"Не вдалося отримати відповідь від сервера. Замовлення могло вже надійти магазину. Не надсилай його повторно — зв’яжися з магазином і назви номер "+externalOrderId+".":err.message}
  finally{orderSubmitting=false;if(btn)btn.disabled=false}
 });
