@@ -771,10 +771,10 @@ export default {
     if (url.pathname === "/robots.txt" && request.method === "GET") return new Response("User-agent: *\nAllow: /\nSitemap: https://divine-hat-e7ac.varto-shop.workers.dev/sitemap-static.xml\nSitemap: https://divine-hat-e7ac.varto-shop.workers.dev/sitemap.xml\n", { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
     if (url.pathname === "/sitemap-static.xml" && request.method === "GET") {
       const base = "https://divine-hat-e7ac.varto-shop.workers.dev";
-      const xml = '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n' +
-        "<url><loc>" + base + "/</loc></url>\\n" +
-        "<url><loc>" + base + "/privacy</loc></url>\\n" +
-        "<url><loc>" + base + "/returns</loc></url>\\n" +
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+        "<url><loc>" + base + "/</loc></url>\n" +
+        "<url><loc>" + base + "/privacy</loc></url>\n" +
+        "<url><loc>" + base + "/returns</loc></url>\n" +
         "</urlset>";
       return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } });
     }
