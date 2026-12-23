@@ -1,0 +1,53 @@
+name: Publish Google Merchant feed
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build-merchant-feed.mjs"
+      - ".github/workflows/publish-merchant-feed.yml"
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: varto-merchant-feed-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install XML validator
+        run: npm install --no-save --no-audit --no-fund sax@1.4.1
+      - name: Build and validate complete feed
+        env:
+          CATALOG_IMPORT_KEY: ${{ secrets.CATALOG_IMPORT_KEY }}
+        run: node scripts/build-merchant-feed.mjs
+      - name: Publish stable public feed URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view varto-merchant-feed >/dev/null 2>&1 || gh release create varto-merchant-feed --title "VARTO Merchant feed" --notes "Automatically refreshed Google Merchant Center product feed."
+          gh release upload varto-merchant-feed /tmp/varto-merchant-feed.xml.gz --clobber
+      - name: Verify public feed asset
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'NODE'
+          const url = "https://github.com/" + process.env.GITHUB_REPOSITORY + "/releases/download/varto-merchant-feed/varto-merchant-feed.xml.gz";
+          const response = await fetch(url, { headers: { range: "bytes=0-1" }, signal: AbortSignal.timeout(30000) });
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          console.log("PUBLIC_FEED_ASSET", JSON.stringify({
+            status: response.status,
+            finalHost: new URL(response.url).host,
+            contentType: response.headers.get("content-type"),
+            contentLength: response.headers.get("content-length"),
+            firstBytes: Array.from(bytes.slice(0,2))
+          }));
+          if (!response.ok || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new Error("Published asset is not a readable gzip file.");
+          NODE
