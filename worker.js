@@ -170,6 +170,66 @@ function productImages(value) {
     return /^https:\/\//i.test(String(value || "")) ? [String(value)] : [];
   }
 }
+
+function merchantImageUrl(value) {
+  const source = String(value || "");
+  try {
+    const parsed = new URL(source);
+    if (parsed.protocol === "https:" && parsed.hostname === "drops.in.ua" && parsed.pathname.startsWith("/img/p/")) {
+      return "https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=" + encodeURIComponent(parsed.href);
+    }
+  } catch {}
+  return source;
+}
+async function merchantImageResponse(url, method = "GET") {
+  const raw = String(url.searchParams.get("src") || "");
+  let source;
+  try { source = new URL(raw); } catch { return new Response("Invalid image source", { status: 400 }); }
+  if (source.protocol !== "https:" || source.hostname !== "drops.in.ua" || !source.pathname.startsWith("/img/p/")) {
+    return new Response("Image source is not allowed", { status: 403 });
+  }
+  const cacheKey = new Request("https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=" + encodeURIComponent(source.href), { method: "GET" });
+  const cache = caches.default;
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) return method === "HEAD" ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
+  } catch {}
+  let upstream;
+  try {
+    upstream = await fetch(source.href, {
+      headers: {
+        "accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "user-agent": "Mozilla/5.0 (compatible; VARTO-Image-Fetch/1.0)",
+        "referer": "https://drops.in.ua/"
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch {
+    return new Response("Supplier image could not be reached", { status: 502, headers: { "cache-control": "no-store" } });
+  }
+  if (!upstream.ok || upstream.status >= 300) {
+    await upstream.body?.cancel().catch(() => {});
+    return new Response("Supplier image unavailable", { status: 502, headers: { "cache-control": "no-store" } });
+  }
+  const contentType = String(upstream.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const contentLength = Number(upstream.headers.get("content-length") || 0);
+  if (!contentType.startsWith("image/") || (contentLength > 0 && contentLength > 15 * 1024 * 1024)) {
+    await upstream.body?.cancel().catch(() => {});
+    return new Response("Supplier returned an unsupported image", { status: 415, headers: { "cache-control": "no-store" } });
+  }
+  const headers = new Headers({
+    "content-type": contentType,
+    "cache-control": "public, max-age=86400, s-maxage=604800",
+    "x-content-type-options": "nosniff",
+    "access-control-allow-origin": "*"
+  });
+  if (contentLength > 0) headers.set("content-length", String(contentLength));
+  const response = new Response(upstream.body, { status: 200, headers });
+  try { await cache.put(cacheKey, response.clone()); } catch {}
+  return method === "HEAD" ? new Response(null, { status: 200, headers }) : response;
+}
+
 function productDescription(value, name) {
   const clean = String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim();
   return (clean || ("Товар «" + name + "» в інтернет-магазині ВАРТО. Перед замовленням ми підтвердимо наявність і вартість.")).slice(0, 4500);
@@ -194,8 +254,8 @@ async function productFeedResponse(request, env) {
         if (!id || !name || !Number.isFinite(price) || price <= 0 || !images.length) continue;
         const link = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(id);
         const description = productDescription(p.description, name);
-        chunk += "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(description) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(images[0]) + "</g:image_link>";
-        for (const extra of images.slice(1,10)) chunk += "<g:additional_image_link>" + xmlEscape(extra) + "</g:additional_image_link>";
+        chunk += "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(description) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(merchantImageUrl(images[0])) + "</g:image_link>";
+        for (const extra of images.slice(1,10)) chunk += "<g:additional_image_link>" + xmlEscape(merchantImageUrl(extra)) + "</g:additional_image_link>";
         chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
         if (String(p.vendor || "").trim()) chunk += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
         if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
@@ -706,6 +766,7 @@ export default {
     }
     if (url.pathname === "/robots.txt" && request.method === "GET") return new Response("User-agent: *\nAllow: /\nSitemap: https://divine-hat-e7ac.varto-shop.workers.dev/sitemap.xml\n", { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
     if ((url.pathname === "/sitemap.xml" || /^\/sitemap-products-\d+\.xml$/.test(url.pathname)) && request.method === "GET") return sitemapResponse(url, env);
+    if (url.pathname === "/merchant-image" && (request.method === "GET" || request.method === "HEAD")) return merchantImageResponse(url, request.method);
     if (url.pathname === "/merchant-feed.xml" && request.method === "GET") return productFeedResponse(request, env);
     if (url.pathname.startsWith("/product/") && request.method === "GET") return productLandingResponse(decodeURIComponent(url.pathname.slice("/product/".length)), env);
     if (url.pathname === "/api/categories" && request.method === "GET") {
