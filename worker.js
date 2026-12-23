@@ -571,20 +571,19 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
     if (url.pathname === "/api/config-check") return Response.json({ status: "ok", telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), dropsConfigured: Boolean(env.DROPS_API_TOKEN) });
-    if (url.pathname === "/api/ready-check") {
+    if (url.pathname === "/api/ready-check") return cachedApiResponse(request, 300, async () => {
       const checks = { orderMode: "manual_telegram", supplierApiCallsEnabled: false, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), databaseConfigured: Boolean(env.DB) };
       let databaseReady = false, productCount = null, availableProductCount = null, importStatus = null, importCursor = null, databaseError = null;
       if (env.DB) {
         try {
-          const [countRow, availableRow, statusRow, cursorRow] = await Promise.all([
-            env.DB.prepare("SELECT COUNT(*) AS count FROM products").first(),
-            env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE stock > 0").first(),
+          const [statsRow, statusRow, cursorRow] = await Promise.all([
+            env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(CASE WHEN stock > 0 THEN 1 ELSE 0 END),0) AS available FROM products").first(),
             env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_status").first(),
             env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first()
           ]);
           databaseReady = true;
-          productCount = Number(countRow?.count || 0);
-          availableProductCount = Number(availableRow?.count || 0);
+          productCount = Number(statsRow?.count || 0);
+          availableProductCount = Number(statsRow?.available || 0);
           importStatus = statusRow?.value || "not_started";
           importCursor = Number(cursorRow?.value || 0);
         } catch (error) {
@@ -627,8 +626,8 @@ export default {
       // Keep full-catalog completion separate from basic storefront/order availability.
       checks.readyForStorefront = databaseReady && availableProductCount > 0;
       checks.readyToReceiveManualOrders = databaseReady && availableProductCount > 0 && telegramReady && telegramRecipientReady;
-      return Response.json(checks, { headers: { "cache-control": "no-store" } });
-    }
+      return Response.json(checks, { status: databaseReady ? 200 : 503, headers: { "cache-control": "no-store" } });
+    });
     if (url.pathname === "/api/feed-range-check") {
       try {
         const probe = await fetch(FEED_URL, { headers: { Range: "bytes=0-0" } });
@@ -770,7 +769,7 @@ export default {
     if (url.pathname === "/merchant-feed.xml" && request.method === "GET") return productFeedResponse(request, env);
     if (url.pathname.startsWith("/product/") && request.method === "GET") return productLandingResponse(decodeURIComponent(url.pathname.slice("/product/".length)), env);
     if (url.pathname === "/api/categories" && request.method === "GET") {
-      return cachedApiResponse(request, 300, () => getCategories(env));
+      return cachedApiResponse(request, 3600, () => getCategories(env));
     }
     if (url.pathname === "/api/products" && request.method === "GET") {
       return cachedApiResponse(request, 60, () => getProducts(url, env));
