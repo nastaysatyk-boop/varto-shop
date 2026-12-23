@@ -648,11 +648,16 @@ export default {
       if (request.method !== "POST") return Response.json({ status: "error", message: "Method not allowed." }, { status: 405 });
       if (!env.DB || !env.CATALOG_IMPORT_KEY) return Response.json({ status: "error", message: "Import is not configured." }, { status: 503 });
       if ((request.headers.get("x-catalog-import-key") || "") !== env.CATALOG_IMPORT_KEY) return Response.json({ status: "error", message: "Доступ до імпорту заборонено." }, { status: 403 });
-      const [statusRow, cursorRow, tokenRow] = await Promise.all([
-        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_status").first(),
-        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first(),
-        env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_run_token").first()
-      ]);
+      let statusRow, cursorRow, tokenRow;
+      try {
+        [statusRow, cursorRow, tokenRow] = await Promise.all([
+          env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_status").first(),
+          env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_cursor").first(),
+          env.DB.prepare("SELECT value FROM catalog_meta WHERE key = ?").bind("import_run_token").first()
+        ]);
+      } catch (error) {
+        return Response.json({ status: "error", message: "Не вдалося прочитати стан імпорту: " + String(error?.message || error) }, { status: 503, headers: { "cache-control": "no-store" } });
+      }
       const status = statusRow?.value || "not_started";
       if (status === "in_progress") {
         let cursor = Math.max(0, Number(cursorRow?.value) || 0);
