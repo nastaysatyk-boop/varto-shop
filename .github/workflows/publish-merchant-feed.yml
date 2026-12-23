@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "scripts/build-merchant-feed.mjs"
+      - "scripts/refresh-merchant-feed-images.mjs"
       - ".github/workflows/publish-merchant-feed.yml"
   schedule:
     - cron: "15 0 * * *"
