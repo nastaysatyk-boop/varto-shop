@@ -6,6 +6,7 @@ on:
       - "scripts/build-merchant-feed.mjs"
       - ".github/workflows/publish-merchant-feed.yml"
   schedule:
+    - cron: "15 0 * * *"
     - cron: "30 6 * * *"
   workflow_dispatch:
 permissions:
