@@ -24,10 +24,25 @@ jobs:
           node-version: 22
       - name: Install XML validator
         run: npm install --no-save --no-audit --no-fund sax@1.4.1
-      - name: Build and validate complete feed
+      - name: Build feed or refresh existing image links if D1 quota is exhausted
+        id: build
         env:
           CATALOG_IMPORT_KEY: ${{ secrets.CATALOG_IMPORT_KEY }}
-        run: node scripts/build-merchant-feed.mjs
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set +e
+          node scripts/build-merchant-feed.mjs 2>&1 | tee /tmp/varto-feed-build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          if grep -Fq "D1's free tier daily row read limit" /tmp/varto-feed-build.log; then
+            echo "D1 daily quota is exhausted; preserving all existing products and rewriting only their image URLs."
+            node scripts/refresh-merchant-feed-images.mjs
+          else
+            exit "$status"
+          fi
       - name: Publish stable public feed URL
         env:
           GH_TOKEN: ${{ github.token }}
