@@ -723,10 +723,13 @@ export default {
       const clean = [];
       for (const p of data.products) {
         if (!p || typeof p !== "object") return Response.json({status:"error",message:"Некоректний товар у партії."},{status:400});
-        const supplierPrice = Number(p.supplierPrice ?? p.price);
+        const feedRetailPrice = Number(p.price);
+        // The user's DROPS XML feed is already configured with +20% markup.
+        // Preserve that retail price exactly; derive the base supplier price only for records.
+        const supplierPrice = Number(p.supplierPrice ?? Math.round((feedRetailPrice / 1.2) * 100) / 100);
         const item = {
           id:String(p.id || "").slice(0,80), name:String(p.name || "").slice(0,500),
-          supplierPrice, price:Math.round(supplierPrice * 1.2), stock:Math.max(0,Math.floor(Number(p.stock)||0)),
+          supplierPrice, price:feedRetailPrice, stock:Math.max(0,Math.floor(Number(p.stock)||0)),
           category:String(p.category || "daily").slice(0,40), categoryName:String(p.categoryName || "").slice(0,200),
           categoryPath:String(p.categoryPath || "").slice(0,500), image:(() => { let urls=[]; try { const parsed=JSON.parse(String(p.image || "[]")); if(Array.isArray(parsed)) urls=parsed.filter(value => typeof value === "string" && /^https:\/\//i.test(value)); } catch {} let safe=[]; for (const url of urls) { const next=[...safe,url]; if(JSON.stringify(next).length>6000) break; safe=next; } return JSON.stringify(safe); })(),
           description:String(p.description || "").slice(0,20000), vendor:String(p.vendor || "").slice(0,200)
