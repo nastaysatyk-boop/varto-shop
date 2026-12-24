@@ -723,14 +723,15 @@ export default {
       const clean = [];
       for (const p of data.products) {
         if (!p || typeof p !== "object") return Response.json({status:"error",message:"Некоректний товар у партії."},{status:400});
+        const supplierPrice = Number(p.supplierPrice ?? p.price);
         const item = {
           id:String(p.id || "").slice(0,80), name:String(p.name || "").slice(0,500),
-          price:Number(p.price), stock:Math.max(0,Math.floor(Number(p.stock)||0)),
+          supplierPrice, price:Math.round(supplierPrice * 1.2), stock:Math.max(0,Math.floor(Number(p.stock)||0)),
           category:String(p.category || "daily").slice(0,40), categoryName:String(p.categoryName || "").slice(0,200),
           categoryPath:String(p.categoryPath || "").slice(0,500), image:(() => { let urls=[]; try { const parsed=JSON.parse(String(p.image || "[]")); if(Array.isArray(parsed)) urls=parsed.filter(value => typeof value === "string" && /^https:\/\//i.test(value)); } catch {} let safe=[]; for (const url of urls) { const next=[...safe,url]; if(JSON.stringify(next).length>6000) break; safe=next; } return JSON.stringify(safe); })(),
           description:String(p.description || "").slice(0,20000), vendor:String(p.vendor || "").slice(0,200)
         };
-        if (!item.id || !item.name || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
+        if (!item.id || !item.name || !Number.isFinite(item.supplierPrice) || item.supplierPrice <= 0 || !Number.isFinite(item.price) || item.price <= 0) return Response.json({status:"error",message:"Товар має некоректний ID, назву або ціну."},{status:400});
         clean.push(item);
       }
       if (data.complete === true && data.cleanup === true && clean.length === 0) {
@@ -740,8 +741,8 @@ export default {
         }
       }
       const statements = clean.map(p => env.DB.prepare(
-        "INSERT INTO products (id,name,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=excluded.updated_at"
-      ).bind(p.id,p.name,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor,syncToken));
+        "INSERT INTO products (id,name,supplier_price,price,stock,category,category_name,category_path,image,description,vendor,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,supplier_price=excluded.supplier_price,price=excluded.price,stock=excluded.stock,category=excluded.category,category_name=excluded.category_name,category_path=excluded.category_path,image=excluded.image,description=excluded.description,vendor=excluded.vendor,updated_at=excluded.updated_at"
+      ).bind(p.id,p.name,p.supplierPrice,p.price,p.stock,p.category,p.categoryName,p.categoryPath,p.image,p.description,p.vendor,syncToken));
       statements.push(env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_cursor',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(String(nextOffset)));
       statements.push(env.DB.prepare("INSERT INTO catalog_meta (key,value,updated_at) VALUES ('import_status',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(data.complete === true ? "complete" : "in_progress"));
       if (data.complete === true && syncToken && data.cleanup === true) {
