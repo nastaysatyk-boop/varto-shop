@@ -92,3 +92,11 @@ input[type="checkbox"]{min-width:22px;min-height:22px;width:22px;height:22px}
 
 @media(min-width:701px) and (max-width:980px){.products{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .cartline button{min-width:44px;min-height:44px}
+
+/* Final contrast tuning for secondary text */
+.hero small,.section>small,.section small,.info small,.hero h1 i,.brand span,.product p,.info p,.benefits p,.hint,#status,.menu-section-title,.category-expand{color:#4b5944}
+.cat small{color:#4b5944}
+.cat.active small,.cat:hover small{color:#fff}
+footer p,footer small{color:#d9dfd2}
+.stock{color:#3e5f32}
+.cartline button{color:#713a31}
