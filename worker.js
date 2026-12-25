@@ -171,12 +171,13 @@ function productImages(value) {
   }
 }
 
-function merchantImageUrl(value) {
+function merchantImageUrl(value, width = 800) {
   const source = String(value || "");
   try {
     const parsed = new URL(source);
     if (parsed.protocol === "https:" && parsed.hostname === "drops.in.ua" && parsed.pathname.startsWith("/img/p/")) {
-      return "https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=" + encodeURIComponent(parsed.href);
+      const safeWidth = Math.max(240, Math.min(1600, Math.round(Number(width) || 800)));
+      return "https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=" + encodeURIComponent(parsed.href) + "&w=" + safeWidth;
     }
   } catch {}
   return source;
@@ -188,25 +189,36 @@ async function merchantImageResponse(url, method = "GET") {
   if (source.protocol !== "https:" || source.hostname !== "drops.in.ua" || !source.pathname.startsWith("/img/p/")) {
     return new Response("Image source is not allowed", { status: 403 });
   }
-  const cacheKey = new Request("https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=" + encodeURIComponent(source.href), { method: "GET" });
+  const width = Math.max(240, Math.min(1600, Math.round(Number(url.searchParams.get("w")) || 800)));
+  const cacheKey = new Request("https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=" + encodeURIComponent(source.href) + "&w=" + width, { method: "GET" });
   const cache = caches.default;
   try {
     const cached = await cache.match(cacheKey);
     if (cached) return method === "HEAD" ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
   } catch {}
+  const requestHeaders = {
+    "accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+    "user-agent": "Mozilla/5.0 (compatible; VARTO-Image-Fetch/1.0)",
+    "referer": "https://drops.in.ua/"
+  };
   let upstream;
   try {
     upstream = await fetch(source.href, {
-      headers: {
-        "accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "user-agent": "Mozilla/5.0 (compatible; VARTO-Image-Fetch/1.0)",
-        "referer": "https://drops.in.ua/"
-      },
+      headers: requestHeaders,
       redirect: "manual",
+      cf: { image: { width, fit: "scale-down", quality: 78, format: "auto" } },
       signal: AbortSignal.timeout(15000)
     });
   } catch {
-    return new Response("Supplier image could not be reached", { status: 502, headers: { "cache-control": "no-store" } });
+    try {
+      upstream = await fetch(source.href, {
+        headers: requestHeaders,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15000)
+      });
+    } catch {
+      return new Response("Supplier image could not be reached", { status: 502, headers: { "cache-control": "no-store" } });
+    }
   }
   if (!upstream.ok || upstream.status >= 300) {
     await upstream.body?.cancel().catch(() => {});
@@ -330,8 +342,10 @@ async function productLandingResponse(id, env) {
   const image = images[0] || "";
   const url = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(String(p.id));
   const price = Number(p.price);
-  const schema = {"@context":"https://schema.org","@type":"Product","name":name,"description":description,"sku":String(p.id),"image":images,"brand":p.vendor?{"@type":"Brand","name":String(p.vendor)}:undefined,"offers":{"@type":"Offer","url":url,"priceCurrency":"UAH","price":price.toFixed(2),"availability":"https://schema.org/InStock","itemCondition":"https://schema.org/NewCondition"}};
-  const html = '<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+htmlEscape(name)+' — ВАРТО</title><meta name="description" content="'+htmlEscape(description.slice(0,300))+'"><link rel="canonical" href="'+htmlEscape(url)+'"><meta property="og:type" content="product"><meta property="og:title" content="'+htmlEscape(name)+'"><meta property="og:description" content="'+htmlEscape(description.slice(0,300))+'"><meta property="og:url" content="'+htmlEscape(url)+'">'+(image?'<meta property="og:image" content="'+htmlEscape(image)+'">':'')+'<script type="application/ld+json">'+JSON.stringify(schema).replace(/</g,"\\u003c")+'</script><style>body{font:16px system-ui,sans-serif;max-width:850px;margin:32px auto;padding:0 18px;color:#222}img{max-width:100%;max-height:520px;object-fit:contain}a{color:inherit}strong{font-size:1.5rem}</style></head><body><a href="/">← ВАРТО — інтернет-магазин</a><main><h1>'+htmlEscape(name)+'</h1>'+(image?'<img src="'+htmlEscape(image)+'" alt="'+htmlEscape(name)+'">':'')+'<p>'+htmlEscape(description)+'</p><p><strong>'+price.toLocaleString("uk-UA")+' грн</strong></p><p>В наявності</p><p><a href="/?product='+encodeURIComponent(String(p.id))+'">Переглянути та замовити на сайті ВАРТО</a></p></main></body></html>';
+  const imageUrls = images.map(src => merchantImageUrl(src, 800));
+  const schema = {"@context":"https://schema.org","@type":"Product","name":name,"description":description,"sku":String(p.id),"image":imageUrls,"brand":p.vendor?{"@type":"Brand","name":String(p.vendor)}:undefined,"offers":{"@type":"Offer","url":url,"priceCurrency":"UAH","price":price.toFixed(2),"availability":"https://schema.org/InStock","itemCondition":"https://schema.org/NewCondition"}};
+  const gallery = imageUrls.map((src,index) => '<img src="'+htmlEscape(src)+'" alt="'+htmlEscape(name)+' — фото '+(index+1)+'" width="800" height="800" '+(index===0?'fetchpriority="high"':'loading="lazy"')+' decoding="async">').join("");
+  const html = '<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+htmlEscape(name)+' — ВАРТО</title><meta name="description" content="'+htmlEscape(description.slice(0,300))+'"><link rel="canonical" href="'+htmlEscape(url)+'"><meta property="og:type" content="product"><meta property="og:title" content="'+htmlEscape(name)+'"><meta property="og:description" content="'+htmlEscape(description.slice(0,300))+'"><meta property="og:url" content="'+htmlEscape(url)+'">'+(image?'<meta property="og:image" content="'+htmlEscape(merchantImageUrl(image,800))+'">':'')+'<script type="application/ld+json">'+JSON.stringify(schema).replace(/</g,"\\u003c")+'</script><style>body{font:16px system-ui,sans-serif;max-width:1050px;margin:32px auto;padding:0 18px;color:#222}.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:22px 0}.gallery img{display:block;width:100%;height:230px;object-fit:contain;background:#f6f5ef;border-radius:8px}a{color:inherit}.price{font-size:1.5rem;font-weight:700}.cta{display:inline-block;background:#30483a;color:white;padding:13px 18px;text-decoration:none;border-radius:4px}@media(max-width:520px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery img{height:160px}}</style></head><body><a href="/">← ВАРТО — інтернет-магазин</a><main><h1>'+htmlEscape(name)+'</h1>'+(gallery?'<div class="gallery">'+gallery+'</div>':'')+'<p>'+htmlEscape(description)+'</p><p class="price">'+price.toLocaleString("uk-UA")+' грн</p><p>В наявності</p><p><a class="cta" href="/#catalog">Повернутися до каталогу ВАРТО</a></p></main></body></html>';
   return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"public, max-age=900","x-content-type-options":"nosniff"}});
 }
 function htmlEscape(value) {
