@@ -349,6 +349,7 @@ async function productLandingResponse(id, env) {
   return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"public, max-age=900","x-content-type-options":"nosniff"}});
 }
 // VARTO_STATIC_ASSETS_IMAGE_OPTIMIZATION_DEPLOY_TRIGGER_2026_12_25
+// VARTO_ACCESSIBILITY_STATIC_ASSETS_DEPLOY_2026_12_25
 function htmlEscape(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
