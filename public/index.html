@@ -35,12 +35,12 @@
 
 <header>
 <a class="brand" href="#">ВАРТО<span>.</span></a>
-<button id="navToggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Відкрити меню"><span>☰</span><small>Меню</small></button>
+<button id="navToggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Меню"><span>☰</span><small>Меню</small></button>
 <nav id="mainNav" aria-label="Головне меню">
-  <div class="menu-top"><strong>Меню магазину</strong><button id="menuClose" type="button" aria-label="Закрити меню">×</button></div>
+  <div class="menu-top"><strong>Меню магазину</strong><button id="menuClose" type="button" aria-label="× Закрити меню">×</button></div>
   <a class="menu-link" href="#catalog">Усі товари</a>
   <div class="menu-section-title">Категорії товарів</div>
-  <input id="categorySearch" type="search" maxlength="120" placeholder="Знайти категорію…" aria-label="Пошук категорій">
+  <input id="categorySearch" type="search" maxlength="120" placeholder="Знайти категорію…" aria-label="Знайти категорію">
   <div id="categories" class="categories"></div>
   <div class="menu-bottom">
     <a class="menu-link" href="#about">Про магазин</a>
@@ -68,7 +68,7 @@
 
 <section id="catalog" class="section">
 <h2 id="catalogTitle">Товари</h2>
-<div class="catalog-search"><input id="productSearch" type="search" maxlength="100" placeholder="Знайти товар за назвою…" aria-label="Пошук товарів за назвою"></div>
+<div class="catalog-search"><input id="productSearch" type="search" maxlength="100" placeholder="Знайти товар за назвою…" aria-label="Знайти товар за назвою"></div>
 <div id="products" class="products"></div>
 <button id="loadMore" class="cta" hidden>Показати ще товари</button>
 </section>
@@ -96,7 +96,7 @@
 
 <div id="shade" class="shade" hidden></div>
 <aside id="cart" class="cart">
-<div class="carthead"><h2>Кошик</h2><button id="cartClose">×</button></div>
+<div class="carthead"><h2>Кошик</h2><button id="cartClose" aria-label="× Закрити кошик">×</button></div>
 <div id="cartLines"></div>
 <p class="sum">Разом: <b id="total">0 грн</b></p>
 <button id="checkout" class="cta full" disabled>Оформити замовлення</button>
@@ -105,7 +105,7 @@
 
 
 <dialog id="productDialog" class="product-dialog" aria-labelledby="detailTitle">
-  <div class="carthead"><h2 id="detailTitle">Товар</h2><button type="button" id="detailClose" aria-label="Закрити">×</button></div>
+  <div class="carthead"><h2 id="detailTitle">Товар</h2><button type="button" id="detailClose" aria-label="× Закрити">×</button></div>
   <div id="detailGallery" class="detail-gallery"></div>
   <p id="detailDescription" class="detail-description"></p>
   <p id="detailStock" class="stock"></p>
@@ -114,7 +114,7 @@
 
 <dialog id="orderDialog">
 <form id="orderForm">
-<div class="carthead"><h2>Оформлення</h2><button type="button" id="dialogClose">×</button></div>
+<div class="carthead"><h2>Оформлення</h2><button type="button" id="dialogClose" aria-label="× Закрити оформлення">×</button></div>
 <label>Ім’я та прізвище<input name="name" required minlength="5" placeholder="Ім’я Прізвище"></label>
 <label>Телефон<input name="phone" type="tel" required placeholder="+380..." minlength="9"></label>
 <label>Служба доставки<select name="delivery_service" required><option value="np">Нова пошта</option><option value="ukrposhta">Укрпошта</option></select></label>
