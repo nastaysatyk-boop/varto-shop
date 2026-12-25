@@ -4,10 +4,11 @@ let products=[],chosen="all",searchTerm="",cart=[],nextOffset=0,loading=false,ha
 try{const saved=JSON.parse(localStorage.getItem("varto_cart_v1")||"[]");if(Array.isArray(saved))cart=saved.filter(p=>p&&typeof p.id==="string"&&typeof p.name==="string"&&Number.isFinite(p.price)&&Number.isFinite(p.stock)&&p.stock>0&&Number.isInteger(p.qty)&&p.qty>0).slice(0,20).map(p=>({...p,qty:Math.min(99,p.stock,p.qty)})).filter(p=>p.qty>0)}catch{cart=[]}
 const $=s=>document.querySelector(s);
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-function safeImage(s){try{const u=new URL(String(s||""));return u.protocol==="https:"?u.href:""}catch{return ""}}
+function safeImage(s){try{const u=new URL(String(s||""));if(u.protocol!=="https:")return "";return u.hostname==="drops.in.ua"&&u.pathname.startsWith("/img/p/")?"/merchant-image?src="+encodeURIComponent(u.href)+"&w=480":u.href}catch{return ""}}
 function drawCats(){$("#categories").innerHTML=cats.map(([id,ico,label])=>`<button class="cat ${chosen===id?"active":""}" data-cat="${id}"><span>${ico}</span><b>${label}</b></button>`).join("")}
 function productCard(p){
- return `<article class="product"><div class="visual">${safeImage(p.image)?`<img src="${esc(safeImage(p.image))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:"✳"}</div><h3>${esc(p.name)}</h3><p>${esc(p.description||p.categoryName||"")}</p><b>${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності: "+p.stock:"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></article>`;
+ const image=safeImage(p.image),detailUrl="/product/"+encodeURIComponent(p.id);
+ return `<article class="product"><div class="visual">${image?`<img src="${esc(image)}" alt="${esc(p.name)}" width="480" height="360" sizes="(max-width:700px) 48vw, 24vw" loading="lazy" decoding="async">`:"✳"}</div><h3><a class="product-title-link" href="${esc(detailUrl)}">${esc(p.name)}</a></h3><p>${esc(p.description||p.categoryName||"")}</p><b>${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності: "+p.stock:"Немає в наявності"}</p><div class="product-actions"><a class="detail-link" href="${esc(detailUrl)}">Детальніше</a><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></div></article>`;
 }
 function updateCatalogControls(){
  $("#catalogTitle").textContent=searchTerm?`Результати пошуку: ${searchTerm}`:chosen==="all"?"Товари":cats.find(c=>c[0]===chosen)[2];
