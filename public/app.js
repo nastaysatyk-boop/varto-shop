@@ -6,7 +6,7 @@ let products=[],chosen="all",chosenPath="",searchTerm="",cart=[],nextOffset=0,lo
 try{const saved=JSON.parse(localStorage.getItem("varto_cart_v1")||"[]");if(Array.isArray(saved))cart=saved.filter(p=>p&&typeof p.id==="string"&&typeof p.name==="string"&&Number.isFinite(p.price)&&Number.isFinite(p.stock)&&p.stock>0&&Number.isInteger(p.qty)&&p.qty>0).slice(0,20).map(p=>({...p,qty:Math.min(99,p.stock,p.qty)})).filter(p=>p.qty>0)}catch{cart=[]}
 const $=s=>document.querySelector(s);
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-function safeImage(s){try{const u=new URL(String(s||""));return u.protocol==="https:"?u.href:""}catch{return ""}}
+function safeImage(s){try{const u=new URL(String(s||""));if(u.protocol!=="https:")return "";return u.hostname==="drops.in.ua"&&u.pathname.startsWith("/img/p/")?"/merchant-image?src="+encodeURIComponent(u.href)+"&w=480":u.href}catch{return ""}}
 function buildCategoryTree(items){
  const root={name:"",path:"",count:0,children:[]};
  for(const item of items){
@@ -56,7 +56,8 @@ async function loadCategories(){
  }catch(error){console.error("Categories:",error)}
 }
 function productCard(p){
- return `<article class="product" data-product="${esc(p.id)}" tabindex="0" role="button" aria-label="Переглянути ${esc(p.name)}"><div class="visual">${safeImage(p.image)?`<img src="${esc(safeImage(p.image))}" alt="${esc(p.name)}" loading="lazy" decoding="async">`:"✳"}</div><div class="product-copy"><h3>${esc(p.name)}</h3><b class="product-price">${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності":"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></div></article>`;
+ const image=safeImage(p.image);
+ return `<article class="product" data-product="${esc(p.id)}" tabindex="0" role="button" aria-label="Переглянути ${esc(p.name)}"><div class="visual">${image?`<img src="${esc(image)}" alt="${esc(p.name)}" width="480" height="360" sizes="(max-width:600px) 25vw, 25vw" loading="lazy" decoding="async">`:"✳"}</div><div class="product-copy"><h3>${esc(p.name)}</h3><b class="product-price">${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності":"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></div></article>`;
 }
 function updateCatalogControls(){
  $("#catalogTitle").textContent=searchTerm?`Результати пошуку: ${searchTerm}`:chosenPath||"Товари";
