@@ -171,6 +171,15 @@ function productImages(value) {
   }
 }
 
+function merchantBrand(value) {
+  const brand = String(value || "").trim().replace(/\\s+/g, " ");
+  if (!brand) return "";
+  // Supplier feed may put a wholesaler, trading company, or placeholder in <vendor>.
+  // Do not send these values to Google as product brands.
+  const placeholders = new Set(["brand", "drapp", "digital", "yiwu"]);
+  if (placeholders.has(brand.toLocaleLowerCase("en"))) return "";
+  return brand.slice(0, 70);
+}
 function merchantImageUrl(value, width = 800) {
   // Keep the supplier's original HTTPS image URL in Merchant Center.
   // Proxying supplier images through this Worker caused Google image fetch failures.
@@ -271,7 +280,7 @@ async function productFeedResponse(request, env) {
         chunk += "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(description) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(merchantImageUrl(images[0])) + "</g:image_link>";
         for (const extra of images.slice(1,10)) chunk += "<g:additional_image_link>" + xmlEscape(merchantImageUrl(extra)) + "</g:additional_image_link>";
         chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
-        if (String(p.vendor || "").trim()) chunk += "<g:brand>" + xmlEscape(String(p.vendor).trim().slice(0,70)) + "</g:brand>";
+        const brand = merchantBrand(p.vendor);\n        if (brand) chunk += "<g:brand>" + xmlEscape(brand) + "</g:brand>";
         if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
         chunk += "</item>\n";
       }
@@ -345,7 +354,7 @@ async function productLandingResponse(id, env) {
   const url = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(String(p.id));
   const price = Number(p.price);
   const imageUrls = images.map(src => merchantImageUrl(src, 800));
-  const schema = {"@context":"https://schema.org","@type":"Product","name":name,"description":description,"sku":String(p.id),"image":imageUrls,"brand":p.vendor?{"@type":"Brand","name":String(p.vendor)}:undefined,"offers":{"@type":"Offer","url":url,"priceCurrency":"UAH","price":price.toFixed(2),"availability":"https://schema.org/InStock","itemCondition":"https://schema.org/NewCondition"}};
+  const schema = {"@context":"https://schema.org","@type":"Product","name":name,"description":description,"sku":String(p.id),"image":imageUrls,"brand":merchantBrand(p.vendor)?{"@type":"Brand","name":merchantBrand(p.vendor)}:undefined,"offers":{"@type":"Offer","url":url,"priceCurrency":"UAH","price":price.toFixed(2),"availability":"https://schema.org/InStock","itemCondition":"https://schema.org/NewCondition"}};
   const gallery = imageUrls.map((src,index) => '<img src="'+htmlEscape(src)+'" alt="'+htmlEscape(name)+' — фото '+(index+1)+'" width="800" height="800" '+(index===0?'fetchpriority="high"':'loading="lazy"')+' decoding="async">').join("");
   const html = '<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+htmlEscape(name)+' — ВАРТО</title><meta name="description" content="'+htmlEscape(description.slice(0,300))+'"><link rel="canonical" href="'+htmlEscape(url)+'"><meta property="og:type" content="product"><meta property="og:title" content="'+htmlEscape(name)+'"><meta property="og:description" content="'+htmlEscape(description.slice(0,300))+'"><meta property="og:url" content="'+htmlEscape(url)+'">'+(image?'<meta property="og:image" content="'+htmlEscape(merchantImageUrl(image,800))+'">':'')+'<script type="application/ld+json">'+JSON.stringify(schema).replace(/</g,"\\u003c")+'</script><style>body{font:16px system-ui,sans-serif;max-width:1050px;margin:32px auto;padding:0 18px;color:#222}.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:22px 0}.gallery img{display:block;width:100%;height:230px;object-fit:contain;background:#f6f5ef;border-radius:8px}a{color:inherit}.price{font-size:1.5rem;font-weight:700}.cta{display:inline-block;background:#30483a;color:white;padding:13px 18px;text-decoration:none;border-radius:4px}@media(max-width:520px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery img{height:160px}}</style></head><body><a href="/">← ВАРТО — інтернет-магазин</a><main><h1>'+htmlEscape(name)+'</h1>'+(gallery?'<div class="gallery">'+gallery+'</div>':'')+'<p>'+htmlEscape(description)+'</p><p class="price">'+price.toLocaleString("uk-UA")+' грн</p><p>В наявності</p><p><a class="cta" href="/#catalog">Повернутися до каталогу ВАРТО</a></p></main></body></html>';
   return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"public, max-age=900","x-content-type-options":"nosniff"}});
