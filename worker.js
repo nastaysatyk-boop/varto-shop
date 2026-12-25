@@ -253,7 +253,7 @@ async function productFeedResponse(request, env) {
     yield '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>ВАРТО</title><link>https://divine-hat-e7ac.varto-shop.workers.dev/</link><description>Товари інтернет-магазину ВАРТО</description>\n';
     let cursor = 0;
     while (true) {
-      const result = await env.DB.prepare("SELECT rowid AS feed_rowid,id,name,price,stock,image,description,vendor,category_path FROM products WHERE stock > 0 AND price > 0 AND rowid > ? ORDER BY rowid LIMIT 250").bind(cursor).all();
+      const result = await env.DB.prepare("SELECT p.rowid AS feed_rowid,p.id,p.name,p.price,p.stock,p.image,p.description,p.vendor,p.category_path FROM products p WHERE p.stock > 0 AND p.price > 0 AND p.rowid > ? AND NOT EXISTS (SELECT 1 FROM merchant_feed_exclusions ex WHERE ex.product_id = p.id) ORDER BY p.rowid LIMIT 250").bind(cursor).all();
       const rows = result.results || [];
       if (!rows.length) break;
       let chunk = "";
