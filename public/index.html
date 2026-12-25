@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ВАРТО — інтернет-магазин товарів для дому й родини</title>
 <meta name="description" content="Інтернет-магазин ВАРТО: товари для дому, одяг і взуття, дитячі товари, краса, техніка та авто. Переглядай каталог онлайн. Доставка Новою поштою й Укрпоштою.">
+<title>ВАРТО — інтернет-магазин товарів для дому й родини</title>
 <link rel="canonical" href="https://divine-hat-e7ac.varto-shop.workers.dev/">
 <meta name="google-site-verification" content="CoyM_81OvgFwAGfUkDIJPC22UajJoeT1VGawfRxsiwY" />
 <meta name="google-site-verification" content="d2pVywlJQqkI70QBQiP_PjzE6Hh91t1ENlYpXjCkdbs" />
@@ -22,14 +22,9 @@
   "name": "ВАРТО",
   "url": "https://divine-hat-e7ac.varto-shop.workers.dev/",
   "description": "Український інтернет-магазин товарів для дому, родини та щоденних потреб.",
-  "areaServed": {
-    "@type": "Country",
-    "name": "Україна"
-  },
+  "areaServed": {"@type": "Country", "name": "Україна"},
   "availableLanguage": "uk",
-  "sameAs": [
-    "https://t.me/VartoOrders_bot"
-  ]
+  "sameAs": ["https://t.me/VartoOrders_bot"]
 }
 </script>
 <link rel="stylesheet" href="style.css">
@@ -40,11 +35,18 @@
 
 <header>
 <a class="brand" href="#">ВАРТО<span>.</span></a>
-<nav>
-<a href="#catalog">Каталог</a>
-<a href="#about">Про магазин</a>
-<a href="#delivery">Доставка</a>
-<a href="https://t.me/VartoOrders_bot" target="_blank" rel="noopener">Зв’язатися</a>
+<button id="navToggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Меню"><span aria-hidden="true">☰</span><small>Меню</small></button>
+<nav id="mainNav" aria-label="Головне меню">
+  <div class="menu-top"><strong>Меню магазину</strong><button id="menuClose" type="button" aria-label="× Закрити меню">×</button></div>
+  <a class="menu-link" href="#catalog">Усі товари</a>
+  <div class="menu-section-title">Категорії товарів</div>
+  <input id="categorySearch" type="search" maxlength="120" placeholder="Знайти категорію…" aria-label="Знайти категорію">
+  <div id="categories" class="categories"></div>
+  <div class="menu-bottom">
+    <a class="menu-link" href="#about">Про магазин</a>
+    <a class="menu-link" href="#delivery">Доставка й оплата</a>
+    <a class="menu-link" href="https://t.me/VartoOrders_bot" target="_blank" rel="noopener">Зв’язатися з нами</a>
+  </div>
 </nav>
 <button id="cartOpen">Кошик <b id="count">0</b></button>
 </header>
@@ -65,11 +67,8 @@
 </section>
 
 <section id="catalog" class="section">
-<small>ЗНАЙДИ СВОЄ</small>
-<h2>Категорії товарів</h2>
-<div id="categories" class="categories"></div>
 <h2 id="catalogTitle">Товари</h2>
-<div class="catalog-search"><input id="productSearch" type="search" maxlength="100" placeholder="Знайти товар за назвою…" aria-label="Пошук товарів за назвою"></div>
+<div class="catalog-search"><input id="productSearch" type="search" maxlength="100" placeholder="Знайти товар за назвою…" aria-label="Знайти товар за назвою"></div>
 <div id="products" class="products"></div>
 <button id="loadMore" class="cta" hidden>Показати ще товари</button>
 </section>
@@ -97,16 +96,25 @@
 
 <div id="shade" class="shade" hidden></div>
 <aside id="cart" class="cart">
-<div class="carthead"><h2>Кошик</h2><button id="cartClose">×</button></div>
+<div class="carthead"><h2>Кошик</h2><button id="cartClose" aria-label="× Закрити кошик">×</button></div>
 <div id="cartLines"></div>
 <p class="sum">Разом: <b id="total">0 грн</b></p>
 <button id="checkout" class="cta full" disabled>Оформити замовлення</button>
 <p class="hint">Ми підтвердимо наявність і вартість та зв’яжемося з тобою. Замовлення постачальнику оформлюється після підтвердження вручну.</p>
 </aside>
 
+
+<dialog id="productDialog" class="product-dialog" aria-labelledby="detailTitle">
+  <div class="carthead"><h2 id="detailTitle">Товар</h2><button type="button" id="detailClose" aria-label="× Закрити">×</button></div>
+  <div id="detailGallery" class="detail-gallery"></div>
+  <p id="detailDescription" class="detail-description"></p>
+  <p id="detailStock" class="stock"></p>
+  <div class="detail-buy"><strong id="detailPrice"></strong><button id="detailAdd" class="cta" type="button">У кошик</button></div>
+</dialog>
+
 <dialog id="orderDialog">
 <form id="orderForm">
-<div class="carthead"><h2>Оформлення</h2><button type="button" id="dialogClose">×</button></div>
+<div class="carthead"><h2>Оформлення</h2><button type="button" id="dialogClose" aria-label="× Закрити оформлення">×</button></div>
 <label>Ім’я та прізвище<input name="name" required minlength="5" placeholder="Ім’я Прізвище"></label>
 <label>Телефон<input name="phone" type="tel" required placeholder="+380..." minlength="9"></label>
 <label>Служба доставки<select name="delivery_service" required><option value="np">Нова пошта</option><option value="ukrposhta">Укрпошта</option></select></label>
@@ -119,8 +127,6 @@
 <p id="status" role="status"></p>
 </form>
 </dialog>
-
-<dialog id="productDialog" class="product-dialog"><div class="carthead"><h2>Деталі товару</h2><button type="button" id="productDialogClose" aria-label="Закрити">×</button></div><div id="productDetails"></div></dialog>
 
 <script src="app.js"></script>
 </body>
