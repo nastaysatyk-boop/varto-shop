@@ -172,15 +172,17 @@ function productImages(value) {
 }
 
 function merchantImageUrl(value, width = 800) {
-  const source = String(value || "");
+  // Keep the supplier's original HTTPS image URL in Merchant Center.
+  // Proxying supplier images through this Worker caused Google image fetch failures.
+  const source = String(value || "").trim();
   try {
     const parsed = new URL(source);
-    if (parsed.protocol === "https:" && parsed.hostname === "drops.in.ua" && parsed.pathname.startsWith("/img/p/")) {
-      const safeWidth = Math.max(240, Math.min(1600, Math.round(Number(width) || 800)));
-      return "https://divine-hat-e7ac.varto-shop.workers.dev/merchant-image?src=" + encodeURIComponent(parsed.href) + "&w=" + safeWidth;
-    }
-  } catch {}
-  return source;
+    if (parsed.protocol !== "https:") return "";
+    if (parsed.hostname === "drops.in.ua" && !parsed.pathname.startsWith("/img/p/")) return "";
+    return parsed.href;
+  } catch {
+    return "";
+  }
 }
 async function merchantImageResponse(url, method = "GET") {
   const raw = String(url.searchParams.get("src") || "");
