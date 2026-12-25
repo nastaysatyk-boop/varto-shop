@@ -6,8 +6,6 @@ on:
     paths:
       - 'scripts/import-catalog.mjs'
   workflow_dispatch:
-  schedule:
-    - cron: "15 0 * * *"
 
 permissions:
   contents: read
@@ -41,5 +39,5 @@ jobs:
           WORKER_URL: https://divine-hat-e7ac.varto-shop.workers.dev
         run: node scripts/import-catalog.mjs
 
-# Trigger catalog import after the Worker recovery fix is deployed.
-# Re-run after enforcing a maximum feed-cursor span per batch.
+# Automatic schedule is paused because the current DROPS all-warehouse XML endpoint ignores byte ranges and closes before the full catalog is read. Resume after separate warehouse feeds are configured.
+# workflow_dispatch and the script push trigger remain available.
