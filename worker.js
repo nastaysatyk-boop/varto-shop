@@ -172,7 +172,7 @@ function productImages(value) {
 }
 
 function merchantBrand(value) {
-  const brand = String(value || "").trim().replace(/\\s+/g, " ");
+  const brand = String(value || "").trim().replace(/\s+/g, " ");
   if (!brand) return "";
   // Supplier feed may put a wholesaler, trading company, or placeholder in <vendor>.
   // Do not send these values to Google as product brands.
@@ -280,7 +280,8 @@ async function productFeedResponse(request, env) {
         chunk += "<item><g:id>" + xmlEscape(id) + "</g:id><g:title>" + xmlEscape(name.slice(0,150)) + "</g:title><g:description>" + xmlEscape(description) + "</g:description><g:link>" + xmlEscape(link) + "</g:link><g:image_link>" + xmlEscape(merchantImageUrl(images[0])) + "</g:image_link>";
         for (const extra of images.slice(1,10)) chunk += "<g:additional_image_link>" + xmlEscape(merchantImageUrl(extra)) + "</g:additional_image_link>";
         chunk += "<g:availability>in_stock</g:availability><g:price>" + price.toFixed(2) + " UAH</g:price><g:condition>new</g:condition>";
-        const brand = merchantBrand(p.vendor);\n        if (brand) chunk += "<g:brand>" + xmlEscape(brand) + "</g:brand>";
+        const brand = merchantBrand(p.vendor);
+        if (brand) chunk += "<g:brand>" + xmlEscape(brand) + "</g:brand>";
         if (String(p.category_path || "").trim()) chunk += "<g:product_type>" + xmlEscape(String(p.category_path).slice(0,750)) + "</g:product_type>";
         chunk += "</item>\n";
       }
