@@ -227,54 +227,94 @@ async function main() {
   });
 
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  const feedResponse = await fetch(FEED_URL, {
-    headers: { "accept-encoding": "gzip", "user-agent": "VARTO-Catalog-Import/1.0" },
+  // DROPS closes long full-feed connections. Read stable byte ranges so each
+  // request finishes quickly and the importer can resume from its saved offer cursor.
+  const requestHeaders = {
+    "accept-encoding": "identity",
+    "user-agent": "VARTO-Catalog-Import/1.0"
+  };
+  const probe = await fetch(FEED_URL, {
+    headers: { ...requestHeaders, range: "bytes=0-0" },
     cache: "no-store",
-    signal: AbortSignal.timeout(600000)
+    signal: AbortSignal.timeout(30000)
   });
-  if (!feedResponse.ok || !feedResponse.body) {
-    await feedResponse.body?.cancel().catch(() => {});
-    throw new Error("Supplier feed download failed: HTTP " + feedResponse.status);
+  const probeRange = probe.headers.get("content-range") || "";
+  const probeMatch = probeRange.match(/^bytes 0-0\/(\d+)$/);
+  const feedETag = probe.headers.get("etag") || "";
+  await probe.body?.cancel().catch(() => {});
+  if (probe.status !== 206 || !probeMatch) {
+    throw new Error("DROPS does not provide stable byte ranges: HTTP " + probe.status + " " + probeRange);
   }
-  console.log("Supplier feed stream started:", JSON.stringify({
-    status: feedResponse.status,
-    contentType: feedResponse.headers.get("content-type"),
-    contentEncoding: feedResponse.headers.get("content-encoding") || "automatically decoded by fetch when compressed",
-    contentLength: feedResponse.headers.get("content-length")
-  }));
+  const totalBytes = Number(probeMatch[1]);
+  if (!Number.isSafeInteger(totalBytes) || totalBytes < 2) throw new Error("DROPS feed size is invalid");
+  const RANGE_BYTES = 8 * 1024 * 1024;
+  console.log("Supplier feed range mode:", JSON.stringify({ totalBytes, rangeBytes: RANGE_BYTES, feedETag }));
 
   let receivedBytes = 0;
   let lastFlushBytes = 0;
-  try {
-    for await (const chunk of feedResponse.body) {
-      const text = decoder.decode(chunk, { stream: true });
-      if (text && !parser.write(text)) {
-        await new Promise(resolve => parser.once("drain", resolve));
-      }
-      receivedBytes += chunk.byteLength;
-      if (parseError) throw parseError;
-      // Keep database writes bounded while streaming the full compressed feed.
-      if (receivedBytes - lastFlushBytes >= 8 * 1024 * 1024) {
-        await queuedWrites;
-        lastFlushBytes = receivedBytes;
-        console.log("Read supplier feed stream bytes:", receivedBytes, "offers:", offerIndex, "products saved:", totalImported);
+  let byteOffset = 0;
+  while (byteOffset < totalBytes) {
+    const rangeEnd = Math.min(totalBytes - 1, byteOffset + RANGE_BYTES - 1);
+    const expectedLength = rangeEnd - byteOffset + 1;
+    let rangeBytes = null;
+    let lastError = null;
+    for (let attempt = 1; attempt <= 3 && !rangeBytes; attempt++) {
+      try {
+        const headers = {
+          ...requestHeaders,
+          range: "bytes=" + byteOffset + "-" + rangeEnd
+        };
+        if (feedETag) headers["if-range"] = feedETag;
+        const response = await fetch(FEED_URL, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(60000)
+        });
+        const receivedRange = response.headers.get("content-range") || "";
+        const match = receivedRange.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+        const responseETag = response.headers.get("etag") || "";
+        const valid = response.status === 206 && match &&
+          Number(match[1]) === byteOffset &&
+          Number(match[2]) === rangeEnd &&
+          Number(match[3]) === totalBytes &&
+          (!feedETag || !responseETag || responseETag === feedETag) &&
+          !response.headers.get("content-encoding");
+        if (!valid) {
+          await response.body?.cancel().catch(() => {});
+          throw new Error("Invalid feed range HTTP " + response.status + " " + receivedRange);
+        }
+        const received = new Uint8Array(await response.arrayBuffer());
+        if (received.byteLength !== expectedLength) throw new Error("Incomplete feed range: " + received.byteLength + "/" + expectedLength);
+        rangeBytes = received;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 700));
       }
     }
-    const decoderTail = decoder.decode();
-    if (decoderTail) parser.write(decoderTail);
-    const parserFinished = new Promise((resolve, reject) => {
-      parser.once("end", resolve);
-      parser.once("error", reject);
-    });
-    parser.end();
-    await parserFinished;
+    if (!rangeBytes) throw new Error("Could not read DROPS feed bytes " + byteOffset + "-" + rangeEnd + ": " + String(lastError?.message || lastError));
+    const chunkText = decoder.decode(rangeBytes, { stream: true });
+    if (chunkText && !parser.write(chunkText)) await new Promise(resolve => parser.once("drain", resolve));
+    receivedBytes += rangeBytes.byteLength;
+    byteOffset = rangeEnd + 1;
     if (parseError) throw parseError;
-    await queuedWrites;
-    console.log("Supplier feed stream finished. Bytes:", receivedBytes, "offers:", offerIndex);
-  } catch (error) {
-    await feedResponse.body?.cancel().catch(() => {});
-    throw error;
+    if (receivedBytes - lastFlushBytes >= RANGE_BYTES) {
+      await queuedWrites;
+      lastFlushBytes = receivedBytes;
+      console.log("Read supplier feed bytes:", receivedBytes, "of", totalBytes, "offers:", offerIndex, "products saved:", totalImported);
+    }
   }
+
+  const decoderTail = decoder.decode();
+  if (decoderTail) parser.write(decoderTail);
+  const parserFinished = new Promise((resolve, reject) => {
+    parser.once("end", resolve);
+    parser.once("error", reject);
+  });
+  parser.end();
+  await parserFinished;
+  if (parseError) throw parseError;
+  await queuedWrites;
+  console.log("Supplier feed stream finished. Bytes:", receivedBytes, "offers:", offerIndex);
 
   if (offerIndex === 0) throw new Error("Feed contained no offers; no changes made.");
   if (startCursor > offerIndex) {
