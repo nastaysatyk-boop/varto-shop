@@ -55,9 +55,10 @@ async function loadCategories(){
   drawCats();
  }catch(error){console.error("Categories:",error)}
 }
+document.addEventListener("error",event=>{const img=event.target;if(!(img instanceof HTMLImageElement))return;if(img.dataset.original&&img.dataset.fallback!=="1"){img.dataset.fallback="1";img.src=img.dataset.original;return;}if(img.dataset.fallback==="1"){img.hidden=true;img.parentElement?.classList.add("image-unavailable");}},true);
 function productCard(p){
  const image=safeImage(p.image);
- return `<article class="product" data-product="${esc(p.id)}" tabindex="0" role="button" aria-label="Переглянути ${esc(p.name)}"><div class="visual">${image?`<img src="${esc(image)}" alt="${esc(p.name)}" width="480" height="360" sizes="(max-width:600px) 25vw, 25vw" loading="lazy" decoding="async">`:"✳"}</div><div class="product-copy"><h3>${esc(p.name)}</h3><b class="product-price">${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності":"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></div></article>`;
+ return `<article class="product" data-product="${esc(p.id)}" tabindex="0" role="button" aria-label="Переглянути ${esc(p.name)}"><div class="visual">${image?`<img src="${esc(image)}" data-original="${esc(p.image)}" alt="${esc(p.name)}" width="480" height="360" sizes="(max-width:600px) 25vw, 25vw" loading="lazy" decoding="async">`:"✳"}</div><div class="product-copy"><h3>${esc(p.name)}</h3><b class="product-price">${p.price.toLocaleString("uk-UA")} грн</b><p class="stock">${p.stock>0?"В наявності":"Немає в наявності"}</p><button data-add="${esc(p.id)}" ${p.stock<=0?"disabled":""}>У кошик</button></div></article>`;
 }
 function updateCatalogControls(){
  $("#catalogTitle").textContent=searchTerm?`Результати пошуку: ${searchTerm}`:chosenPath||"Товари";
@@ -141,7 +142,7 @@ async function openProduct(p){
   $("#detailPrice").textContent=Number(full.price).toLocaleString("uk-UA")+" грн";
   $("#detailDescription").textContent=full.description||"Постачальник не надав опису товару.";
   $("#detailStock").textContent=full.stock>0?"В наявності: "+full.stock:"Немає в наявності";
-  $("#detailGallery").innerHTML=images.length?images.map((src,i)=>"<img src=\""+esc(safeImage(src))+"\" alt=\""+esc(full.name)+" — фото "+(i+1)+"\" loading=\"lazy\" decoding=\"async\">").join(""):"<div class=\"detail-no-image\">Фото відсутні у фіді постачальника</div>";
+  $("#detailGallery").innerHTML=images.length?images.map((src,i)=>"<img src=\""+esc(safeImage(src))+"\" data-original=\""+esc(src)+"\" alt=\""+esc(full.name)+" — фото "+(i+1)+"\" loading=\"lazy\" decoding=\"async\">").join(""):"<div class=\"detail-no-image\">Фото відсутні у фіді постачальника</div>";
   $("#detailAdd").dataset.add=full.id;
   $("#detailAdd").disabled=!(full.stock>0);
   const cached=products.find(item=>item.id===full.id); if(cached)Object.assign(cached,full);
