@@ -216,7 +216,7 @@ async function merchantImageResponse(url, method = "GET") {
   try {
     upstream = await fetch(source.href, {
       headers: requestHeaders,
-      redirect: "manual",
+      redirect: "follow",
       cf: { image: { width, fit: "scale-down", quality: 78, format: "auto" } },
       signal: AbortSignal.timeout(15000)
     });
@@ -224,7 +224,7 @@ async function merchantImageResponse(url, method = "GET") {
     try {
       upstream = await fetch(source.href, {
         headers: requestHeaders,
-        redirect: "manual",
+        redirect: "follow",
         signal: AbortSignal.timeout(15000)
       });
     } catch {
