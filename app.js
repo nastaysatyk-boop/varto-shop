@@ -4,7 +4,7 @@ let products=[],chosen="all",searchTerm="",cart=[],nextOffset=0,loading=false,ha
 try{const saved=JSON.parse(localStorage.getItem("varto_cart_v1")||"[]");if(Array.isArray(saved))cart=saved.filter(p=>p&&typeof p.id==="string"&&typeof p.name==="string"&&Number.isFinite(p.price)&&Number.isFinite(p.stock)&&p.stock>0&&Number.isInteger(p.qty)&&p.qty>0).slice(0,20).map(p=>({...p,qty:Math.min(99,p.stock,p.qty)})).filter(p=>p.qty>0)}catch{cart=[]}
 const $=s=>document.querySelector(s);
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-function safeImage(s){try{const u=new URL(String(s||""));return u.protocol==="https:"?u.href:""}catch{return ""}}
+function safeImage(s){try{const u=new URL(String(s||""));if(u.protocol!=="https:")return "";if(u.hostname==="drops.in.ua"&&u.pathname.startsWith("/img/p/"))return "/merchant-image?src="+encodeURIComponent(u.href)+"&w=800";return u.href}catch{return ""}}
 function drawCats(){$("#categories").innerHTML=cats.map(([id,ico,label])=>`<button class="cat ${chosen===id?"active":""}" data-cat="${id}"><span>${ico}</span><b>${label}</b></button>`).join("")}
 async function openProductDetails(id){
  const dialog=$("#productDialog"), body=$("#productDetails");
