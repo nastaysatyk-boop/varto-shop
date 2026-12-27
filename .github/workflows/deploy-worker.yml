@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'worker.js'
+      - 'olx-integration.js'
       - 'public/**'
       - 'wrangler.jsonc'
       - 'migrations/**'
