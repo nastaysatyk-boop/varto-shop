@@ -1,3 +1,5 @@
+import { handleOlxRequest } from "./olx-integration.js";
+
 const FEED_URL = "https://drops.in.ua/feed/235563f1cc070d84/all/prom.xml";
 const TELEGRAM_OWNER_CHAT_ID = "1438661675";
 
@@ -599,6 +601,8 @@ async function createOrder(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const olxResponse = await handleOlxRequest(request, env, url);
+    if (olxResponse) return olxResponse;
     if (url.pathname === "/api/health") return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
     if (url.pathname === "/api/config-check") return Response.json({ status: "ok", telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), dropsConfigured: Boolean(env.DROPS_API_TOKEN) });
     if (url.pathname === "/api/ready-check") {
