@@ -147,6 +147,97 @@ async function startConnect(request, env) {
     return json({ status: "error", message: "Не вдалося підготувати безпечний сеанс OLX." }, 500);
   }
 }
+
+async function loadTokenBundle(env) {
+  const row = await env.DB.prepare("SELECT encrypted_bundle FROM olx_credentials WHERE id = 1").first();
+  if (!row?.encrypted_bundle) throw new Error("OLX ще не підключено.");
+  return decryptBundle(row.encrypted_bundle, env);
+}
+async function refreshOlxToken(env, bundle) {
+  if (!bundle.refresh_token) throw new Error("Немає refresh token. Потрібно повторно підключити OLX.");
+  const response = await fetch(OLX_TOKEN_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", "accept": "application/json" },
+    body: JSON.stringify({
+      grant_type: "refresh_token",
+      client_id: env.OLX_CLIENT_ID,
+      client_secret: env.OLX_CLIENT_SECRET,
+      refresh_token: bundle.refresh_token
+    })
+  });
+  const text = await response.text();
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error("OLX повернув некоректну відповідь під час оновлення токена."); }
+  if (!response.ok || !data.access_token) throw new Error("OLX не зміг оновити токен (HTTP " + response.status + "). Потрібна повторна авторизація.");
+  const updated = {
+    ...bundle,
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || bundle.refresh_token,
+    token_type: data.token_type || "Bearer",
+    scope: data.scope || bundle.scope || "v2 read write",
+    expires_at: Math.floor(Date.now() / 1000) + Math.max(60, Number(data.expires_in) || 900) - 60
+  };
+  const encrypted = await encryptBundle(updated, env);
+  await env.DB.prepare("UPDATE olx_credentials SET encrypted_bundle = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1").bind(encrypted).run();
+  return updated;
+}
+async function olxApiRequest(env, path, options = {}) {
+  let bundle = await loadTokenBundle(env);
+  if (!bundle.expires_at || Number(bundle.expires_at) <= Math.floor(Date.now() / 1000) + 30) {
+    bundle = await refreshOlxToken(env, bundle);
+  }
+  const send = token => fetch("https://www.olx.ua/api/partner" + path, {
+    method: options.method || "GET",
+    headers: {
+      "Authorization": "Bearer " + token,
+      "Version": "2.0",
+      "Accept": "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(options.body ? { body: JSON.stringify(options.body) } : {})
+  });
+  let response = await send(bundle.access_token);
+  if (response.status === 401 && bundle.refresh_token) {
+    bundle = await refreshOlxToken(env, bundle);
+    response = await send(bundle.access_token);
+  }
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: "OLX повернув не JSON-відповідь." }; }
+  return { response, data };
+}
+function authorizedAdmin(request, env) {
+  return Boolean(env.VARTO_OLX_ADMIN_KEY) && safeEqual(request.headers.get("x-varto-admin-key"), env.VARTO_OLX_ADMIN_KEY);
+}
+async function olxReadEndpoint(request, env, url) {
+  if (request.method !== "GET") return json({ status: "error", message: "Method not allowed." }, 405);
+  if (!authorizedAdmin(request, env)) return json({ status: "error", message: "Доступ заборонено." }, 403);
+  if (!env.DB || !env.OLX_CLIENT_ID || !env.OLX_CLIENT_SECRET || !env.OLX_TOKEN_ENCRYPTION_KEY) return json({ status: "error", message: "Інтеграція OLX ще не налаштована." }, 503);
+  let apiPath;
+  if (url.pathname === "/api/olx/categories") {
+    const parent = url.searchParams.get("parent_id");
+    apiPath = "/categories" + (parent && /^\\d+$/.test(parent) ? "?parent_id=" + parent : "");
+  } else if (url.pathname === "/api/olx/category-attributes") {
+    const id = url.searchParams.get("id") || "";
+    if (!/^\\d+$/.test(id)) return json({ status: "error", message: "Вкажи числовий ID категорії." }, 400);
+    apiPath = "/categories/" + id + "/attributes";
+  } else if (url.pathname === "/api/olx/category-suggestions") {
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+    if (q.length < 3) return json({ status: "error", message: "Для пошуку категорії введи щонайменше 3 символи." }, 400);
+    apiPath = "/categories/suggestion?q=" + encodeURIComponent(q);
+  } else if (url.pathname === "/api/olx/me") {
+    apiPath = "/users/me";
+  } else {
+    return null;
+  }
+  try {
+    const { response, data } = await olxApiRequest(env, apiPath);
+    return json({ status: response.ok ? "ok" : "error", httpStatus: response.status, data: response.ok ? data : undefined, message: response.ok ? undefined : "OLX API відхилив запит. Перевір доступ і схвалені права застосунку." }, response.ok ? 200 : 502);
+  } catch (error) {
+    return json({ status: "error", message: String(error?.message || "Не вдалося звернутися до OLX.") }, 503);
+  }
+}
+
 async function getStatus(request, env) {
   if (request.method !== "GET") return json({ status: "error", message: "Method not allowed." }, 405);
   if (!env.VARTO_OLX_ADMIN_KEY || !safeEqual(request.headers.get("x-varto-admin-key"), env.VARTO_OLX_ADMIN_KEY)) return json({ status: "error", message: "Доступ заборонено." }, 403);
@@ -162,6 +253,6 @@ export async function handleOlxRequest(request, env, url) {
   if (url.pathname === "/olx-connect" && request.method === "GET") return connectPage();
   if (url.pathname === "/api/olx/connect") return startConnect(request, env);
   if (url.pathname === CALLBACK_PATH) return handleCallback(request, env, url);
-  if (url.pathname === "/api/olx/status") return getStatus(request, env);
+  if (["/api/olx/categories", "/api/olx/category-attributes", "/api/olx/category-suggestions", "/api/olx/me"].includes(url.pathname)) return olxReadEndpoint(request, env, url);\n  if (url.pathname === "/api/olx/status") return getStatus(request, env);
   return null;
 }
