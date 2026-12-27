@@ -1,6 +1,6 @@
 # OLX Partner API integration preparation
 
-Status: preparation only. This branch does not change the deployed Worker or publish anything to OLX.
+Status: OAuth connection flow implemented on this branch only. It has not been deployed, the D1 migration has not been applied, and nothing has been published to OLX.
 
 ## Confirmed from the current OLX Ukraine documentation
 
@@ -56,14 +56,18 @@ The OAuth user access token and refresh token must be encrypted in a protected s
 
 - The Developer Portal's Register app / Sign in navigation has repeatedly returned a Page Not Found for this user. No application has been confirmed as registered or approved.
 - No OLX client credentials exist yet.
-- The proposed callback route is not implemented or deployed.
+- The callback and owner-key protected connect page are implemented in `olx-integration.js` and wired into `worker.js` on this branch; they are not deployed yet.
+- Migration `migrations/0006_olx_oauth.sql` creates one-time OAuth state storage and encrypted credential storage. It has not been applied to the live D1 database.
+- Before deployment, configure Worker secrets `VARTO_OLX_ADMIN_KEY` and `OLX_TOKEN_ENCRYPTION_KEY` (32 random bytes, base64-encoded). After the app is created, configure `OLX_CLIENT_ID` and `OLX_CLIENT_SECRET` as Worker secrets.
+- Owner connection page after deployment: `https://divine-hat-e7ac.varto-shop.workers.dev/olx-connect`.
+- OAuth callback stores access and refresh tokens encrypted with AES-GCM; the raw tokens are never returned to the browser. The state value is random, hashed in D1, expires after 10 minutes, and is consumed once.
 - Category/attribute mapping and the exact advert payload schema still need to be checked for each product category before any publication.
 - The Developer Portal form asks for Company name and Tax ID. However, the Ukrainian Developer Portal terms define a User/Developer as potentially an adult natural person as well as a legal entity. This suggests an individual may be eligible in principle, but the form's Company/Tax ID fields do not explain how an individual should complete them. Do not invent company/tax details or assume an individual tax number is accepted as a company Tax ID; verify the form's accepted values before proceeding.
 
 ## Safe next steps
 
 1. Resolve app registration in the OLX Developer Portal and confirm whether OLX accepts the user's intended individual-seller/business status.
-2. Implement and deploy the owner-protected callback flow before registering the redirect URI.
+2. Review and deploy this branch's additive OAuth routes and apply migration `0006` before registering the redirect URI.
 3. Add client credentials and a separate encryption key as Cloudflare Worker secrets; never ask the user to paste secrets into chat.
 4. Connect the user's OLX account through the OAuth consent screen.
 5. Verify category/attribute mappings and publish one test advert only after explicit approval.
