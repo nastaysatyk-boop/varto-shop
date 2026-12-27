@@ -216,10 +216,10 @@ async function olxReadEndpoint(request, env, url) {
   let apiPath;
   if (url.pathname === "/api/olx/categories") {
     const parent = url.searchParams.get("parent_id");
-    apiPath = "/categories" + (parent && /^\\d+$/.test(parent) ? "?parent_id=" + parent : "");
+    apiPath = "/categories" + (parent && /^\d+$/.test(parent) ? "?parent_id=" + parent : "");
   } else if (url.pathname === "/api/olx/category-attributes") {
     const id = url.searchParams.get("id") || "";
-    if (!/^\\d+$/.test(id)) return json({ status: "error", message: "Вкажи числовий ID категорії." }, 400);
+    if (!/^\d+$/.test(id)) return json({ status: "error", message: "Вкажи числовий ID категорії." }, 400);
     apiPath = "/categories/" + id + "/attributes";
   } else if (url.pathname === "/api/olx/category-suggestions") {
     const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
