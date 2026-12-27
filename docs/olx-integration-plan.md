@@ -58,7 +58,7 @@ The OAuth user access token and refresh token must be encrypted in a protected s
 - No OLX client credentials exist yet.
 - The proposed callback route is not implemented or deployed.
 - Category/attribute mapping and the exact advert payload schema still need to be checked for each product category before any publication.
-- The OLX Developer Portal asks for company details including Company name and Tax ID. The user intends to operate as an individual for now; do not invent company/tax details or assume an individual tax number is accepted as a company Tax ID.
+- The Developer Portal form asks for Company name and Tax ID. However, the Ukrainian Developer Portal terms define a User/Developer as potentially an adult natural person as well as a legal entity. This suggests an individual may be eligible in principle, but the form's Company/Tax ID fields do not explain how an individual should complete them. Do not invent company/tax details or assume an individual tax number is accepted as a company Tax ID; verify the form's accepted values before proceeding.
 
 ## Safe next steps
 
