@@ -602,6 +602,7 @@ export default {
     if (url.pathname === "/api/health") return Response.json({ status: "ok", worker: "varto-shop", message: "Worker працює." });
     if (url.pathname === "/api/config-check") return Response.json({ status: "ok", telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), dropsConfigured: Boolean(env.DROPS_API_TOKEN) });
     if (url.pathname === "/api/ready-check") {
+      return cachedApiResponse(request, 300, async () => {
       const checks = { orderMode: "manual_telegram", supplierApiCallsEnabled: false, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN), databaseConfigured: Boolean(env.DB) };
       let databaseReady = false, productCount = null, availableProductCount = null, importStatus = null, importCursor = null, databaseError = null;
       if (env.DB) {
@@ -657,6 +658,7 @@ export default {
       checks.readyForStorefront = checks.catalogReady;
       checks.readyToReceiveManualOrders = checks.catalogReady && telegramReady && telegramRecipientReady;
       return Response.json(checks, { status: databaseReady ? 200 : 503, headers: { "cache-control": "no-store" } });
+      });
     }
     if (url.pathname === "/api/feed-range-check") {
       try {
@@ -817,9 +819,9 @@ export default {
       return cachedApiResponse(request, 3600, () => getCategories(env));
     }
     if (url.pathname === "/api/products" && request.method === "GET") {
-      return cachedApiResponse(request, 60, () => getProducts(url, env));
+      return cachedApiResponse(request, 300, () => getProducts(url, env));
     }
-    if (url.pathname === "/api/product") return getProductDetail(url, env);
+    if (url.pathname === "/api/product" && request.method === "GET") return cachedApiResponse(request, 300, () => getProductDetail(url, env));
     if (url.pathname === "/api/catalog-import") {
       return Response.json({ status: "error", message: "Цей застарілий імпортер вимкнено. Використовуй потоковий імпорт через GitHub Actions." }, { status: 410, headers: { "cache-control": "no-store" } });
     }
