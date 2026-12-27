@@ -253,6 +253,7 @@ export async function handleOlxRequest(request, env, url) {
   if (url.pathname === "/olx-connect" && request.method === "GET") return connectPage();
   if (url.pathname === "/api/olx/connect") return startConnect(request, env);
   if (url.pathname === CALLBACK_PATH) return handleCallback(request, env, url);
-  if (["/api/olx/categories", "/api/olx/category-attributes", "/api/olx/category-suggestions", "/api/olx/me"].includes(url.pathname)) return olxReadEndpoint(request, env, url);\n  if (url.pathname === "/api/olx/status") return getStatus(request, env);
+  if (["/api/olx/categories", "/api/olx/category-attributes", "/api/olx/category-suggestions", "/api/olx/me"].includes(url.pathname)) return olxReadEndpoint(request, env, url);
+  if (url.pathname === "/api/olx/status") return getStatus(request, env);
   return null;
 }
