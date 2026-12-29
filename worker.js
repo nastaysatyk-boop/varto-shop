@@ -349,7 +349,9 @@ async function productLandingResponse(id, env) {
   }
   if (!p) return new Response("Товар не знайдено або його немає в наявності. <a href=\"/\">До магазину ВАРТО</a>", {status:404,headers:{"content-type":"text/html; charset=utf-8"}});
   const name = String(p.name || "Товар ВАРТО");
-  const description = productDescription(p.description, name);
+  const rawDescription = productDescription(p.description, name);
+  const metaDescription = ("Купити " + name + " у ВАРТО. " + rawDescription).replace(/\s+/g, " ").slice(0, 155).trim();
+  const description = rawDescription;
   const images = productImages(p.image);
   const image = images[0] || "";
   const url = "https://divine-hat-e7ac.varto-shop.workers.dev/product/" + encodeURIComponent(String(p.id));
