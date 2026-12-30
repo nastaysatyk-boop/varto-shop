@@ -30,9 +30,8 @@ for (const match of app.matchAll(/\$\("#([^"]+)"\)/g)) {
 for (const asset of ['href="style.css"', 'src="app.js"']) {
   assert.ok(html.includes(asset), `index.html is missing ${asset}`);
 }
-for (const path of ["privacy.html", "returns.html"]) {
-  assert.ok(html.includes(path), `Storefront is missing a link to ${path}`);
-}
+assert.ok(html.includes("privacy.html") || html.includes('href="/privacy"'), "Storefront is missing a privacy-policy link");
+assert.ok(html.includes("returns.html") || html.includes('href="/returns"'), "Storefront is missing a returns-policy link");
 assert.ok(css.includes("@media(max-width:700px)"), "Responsive mobile styles are missing");
 assert.ok(ids.includes("productDialog") && ids.includes("detailGallery") && ids.includes("detailDescription"), "Product detail dialog and gallery are missing");
 assert.ok(app.includes('if(!dialog.open)dialog.showModal()'), "Product cards do not open the product detail dialog");
